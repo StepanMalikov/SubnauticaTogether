@@ -26,9 +26,29 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Build mod against compile-only API stubs
-        run: dotnet build src/SubnauticaTogether/SubnauticaTogether.csproj --configuration Release -p:UseGameStubs=true
+        id: modbuild
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          dotnet build src/SubnauticaTogether/SubnauticaTogether.csproj --configuration Release -p:UseGameStubs=true *> mod-build.log
+          $buildExitCode = $LASTEXITCODE
+          Get-Content mod-build.log
+          if ($buildExitCode -ne 0) { exit $buildExitCode }
+
+      - name: Upload mod build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-build-log
+          path: mod-build.log
+          if-no-files-found: ignore
+
+      - name: Stop if mod build failed
+        if: steps.modbuild.outcome == 'failure'
+        run: exit 1
 
       - name: Package mod files
+        if: steps.modbuild.outcome == 'success'
         shell: pwsh
         run: |
           $out = "src/SubnauticaTogether/bin/Release/netstandard2.0"
