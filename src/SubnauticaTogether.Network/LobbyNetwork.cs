@@ -42,6 +42,7 @@ public sealed class LobbyNetwork : IDisposable
         new Dictionary<ulong, ReplicatedEntityState>();
     private readonly Dictionary<int, PlayerInventorySnapshot> _playerInventories = new Dictionary<int, PlayerInventorySnapshot>();
     private readonly Dictionary<int, PlayerInventorySnapshot> _clientReportedInventories = new Dictionary<int, PlayerInventorySnapshot>();
+    private readonly Dictionary<int, int> _pendingInventoryReservations = new Dictionary<int, int>();
     private readonly Dictionary<int, PlayerAnimationSnapshot> _peerAnimationSnapshots = new Dictionary<int, PlayerAnimationSnapshot>();
     private readonly Dictionary<int, uint> _receivedAnimationSequences = new Dictionary<int, uint>();
     private PlayerAnimationSnapshot? _hostAnimationSnapshot;
@@ -111,6 +112,7 @@ public sealed class LobbyNetwork : IDisposable
             _remoteWorldSightings.Remove(peer.Id);
             _playerInventories.Remove(peer.Id);
             _clientReportedInventories.Remove(peer.Id);
+            _pendingInventoryReservations.Remove(peer.Id);
             _peerAnimationSnapshots.Remove(peer.Id);
             _lastPickupRequestIds.Remove(peer.Id);
             var abandonedClaims = new List<ulong>();
@@ -334,6 +336,15 @@ public sealed class LobbyNetwork : IDisposable
                             if (!_clientReportedInventories.TryGetValue(peer.Id, out PlayerInventorySnapshot? previous) ||
                                 snapshot.Sequence > previous.Sequence)
                             {
+                                if (previous != null &&
+                                    _pendingInventoryReservations.TryGetValue(peer.Id, out int reservations))
+                                {
+                                    int newlyOccupied = Math.Max(0,
+                                        CountMainInventorySlots(snapshot) - CountMainInventorySlots(previous));
+                                    int remaining = Math.Max(0, reservations - newlyOccupied);
+                                    if (remaining == 0) _pendingInventoryReservations.Remove(peer.Id);
+                                    else _pendingInventoryReservations[peer.Id] = remaining;
+                                }
                                 _clientReportedInventories[peer.Id] = snapshot;
                                 RemotePrivateInventorySnapshotReceived?.Invoke(peer.Id, snapshot);
                             }
@@ -542,6 +553,27 @@ public sealed class LobbyNetwork : IDisposable
     }
 
     /// <summary>
+    /// Returns true only when the host has a recent owner inventory snapshot and
+    /// the player's main inventory has an unoccupied cell, including pending grants.
+    /// </summary>
+    public bool CanPeerReceivePickup(int peerId)
+    {
+        if (!_isHost || !_clientReportedInventories.TryGetValue(peerId, out PlayerInventorySnapshot? snapshot))
+            return false;
+        int occupied = CountMainInventorySlots(snapshot);
+        int reserved = _pendingInventoryReservations.TryGetValue(peerId, out int pending) ? pending : 0;
+        return occupied + reserved < snapshot.Capacity;
+    }
+
+    private static int CountMainInventorySlots(PlayerInventorySnapshot snapshot)
+    {
+        int count = 0;
+        foreach (InventoryStack stack in snapshot.Stacks)
+            if (stack.Slot < snapshot.Capacity) count++;
+        return count;
+    }
+
+    /// <summary>
     /// A client sends its own inventory snapshot to the host. The host stores it
     /// under the sending peer ID and never broadcasts it to other players.
     /// </summary>
@@ -708,6 +740,12 @@ public sealed class LobbyNetwork : IDisposable
             item.Kind != ReplicatedEntityKind.Item)
             return false;
 
+        if (accepted && !CanPeerReceivePickup(peerId))
+        {
+            accepted = false;
+            techTypeId = -1;
+            amount = 0;
+        }
         if (accepted && (techTypeId < 0 || amount <= 0 || amount > 255))
         {
             _pendingPickupClaims.Remove(request.NetworkId);
@@ -725,6 +763,9 @@ public sealed class LobbyNetwork : IDisposable
 
         if (accepted)
         {
+            _pendingInventoryReservations[peerId] =
+                (_pendingInventoryReservations.TryGetValue(peerId, out int existingReservations)
+                    ? existingReservations : 0) + amount;
             if (item.Sequence == uint.MaxValue)
             {
                 _pendingPickupClaims.Remove(request.NetworkId);
@@ -782,6 +823,7 @@ public sealed class LobbyNetwork : IDisposable
     private static void WriteInventorySnapshot(NetDataWriter writer, PlayerInventorySnapshot snapshot)
     {
         writer.Put(snapshot.Sequence);
+        writer.Put(snapshot.Capacity);
         writer.Put(snapshot.Stacks.Count);
         foreach (InventoryStack stack in snapshot.Stacks)
         {
@@ -794,12 +836,15 @@ public sealed class LobbyNetwork : IDisposable
     private static PlayerInventorySnapshot ReadInventorySnapshot(NetDataReader reader)
     {
         uint sequence = reader.GetUInt();
+        int capacity = reader.GetInt();
         int count = reader.GetInt();
+        if (capacity < 1 || capacity > PlayerInventorySnapshot.MaximumSlots)
+            throw new InvalidOperationException("Inventory capacity is invalid.");
         if (count < 0 || count > PlayerInventorySnapshot.MaximumStacks) throw new InvalidOperationException("Inventory stack count is invalid.");
         var stacks = new List<InventoryStack>(count);
         for (int i = 0; i < count; i++)
             stacks.Add(new InventoryStack(reader.GetInt(), reader.GetString(InventoryStack.MaximumTechTypeLength), reader.GetInt()));
-        return new PlayerInventorySnapshot(sequence, stacks);
+        return new PlayerInventorySnapshot(sequence, stacks, capacity);
     }
 
     private void SendEntitySnapshotToPeer(NetPeer peer)
@@ -980,6 +1025,7 @@ public sealed class LobbyNetwork : IDisposable
         _authoritativeEntities.Clear();
         _playerInventories.Clear();
         _clientReportedInventories.Clear();
+        _pendingInventoryReservations.Clear();
         _peerAnimationSnapshots.Clear();
         _receivedAnimationSequences.Clear();
         _hostAnimationSnapshot = null;
