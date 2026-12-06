@@ -29,10 +29,10 @@ Clients send `EntityInteractionRequest` with an entity ID, action ID and bounded
 
 ## Game adapters still required
 
-The transport is generic. The following adapters are not implemented yet and must be built and verified against the actual Subnautica assemblies:
+The transport is generic. The creature tracker now covers identity and lifecycle for nearby objects found in the host's loaded world, but does not instantiate real remote creatures. The following adapters are not implemented yet and must be built and verified against the actual Subnautica assemblies:
 
 1. Player avatar adapter: finish the current body-clone and basic locomotion-speed prototype; then replicate underwater/swim state, aiming, tool use, damage, equipment visuals and vehicle/subroot attachment.
-2. Creature adapter: stable creature identity, host-owned AI, target/state transitions, health, damage, death, loot and respawn.
+2. Creature adapter: stable creature identity and basic host-published spawn/state/despawn are now wired for creatures discovered by the host's local scan. Still required: actual remote creature spawning, host-owned AI, target/state transitions, health, damage, death, loot and respawn.
 3. Item adapter: world pickup/drop, inventory/container contents, crafting and item ownership.
 4. Construction adapter: base pieces, modules, power, hull integrity, doors, furniture and deconstruction.
 5. Vehicle adapter: pilot state, movement, health, upgrades, storage, energy and interaction animations.
@@ -52,6 +52,9 @@ Implemented in the network assembly:
 - Reliable lifecycle delivery and sequenced state delivery
 - Client interaction request transport
 - Host-side entity snapshot replay to late joiners
+- `WorldEntityTracker` maps host-local Unity instance IDs to stable session network IDs and emits sequenced spawn/state/despawn lifecycle states
+- Plugin scans nearby loaded host creatures and publishes lifecycle states; clients consume these states for shared radar markers
+- Network smoke tests verify stable ID reuse, monotonic state sequences and despawn after a complete scan
 - Network smoke-test coverage for spawn-state delivery, interaction requests and player velocity relay
 - Player pose packets now include estimated velocity; remote Animator receives `move_speed` and `move_speed_x/y/z` values
 - Incoming player pose packets reject NaN/infinite values, implausibly large world coordinates/angles, and speeds above 50 game units per second before relaying
@@ -62,7 +65,7 @@ Not implemented:
 - Runtime-verified creation and lifecycle of original Subnautica player models
 - Verify copied player-body scripts and physics behavior against the actual game
 - Full Animator/controller replication (only basic locomotion speed/axis floats are currently driven from estimated velocity)
-- Actual creature AI/state synchronization
+- Actual creature AI/state synchronization, remote creature object spawning, and simulation outside the host's currently loaded area
 - Inventory, building, vehicle, save or story synchronization
 - Runtime verification inside Subnautica
 
