@@ -29,14 +29,16 @@ The current prototype includes:
 
 ## Windows installer
 
-The repository includes a self-contained Windows installer project in `installer/`. The GitHub Actions workflow builds:
-- `SubnauticaTogetherSetup.exe` - a standalone installer; the friend does not need .NET SDK.
-- `SubnauticaTogether-Mod.zip` - the three required plugin DLL files.
+The repository includes a self-contained Windows installer project in `installer/`. The workflow `.github/workflows/package-installer.yml` builds:
+- `SubnauticaTogetherSetup.exe` - a standalone Windows installer; the target PC does not need .NET SDK or .NET Desktop Runtime.
+- `SubnauticaTogether-Mod.zip` - the three plugin DLL files.
 
-The installer searches common Steam/Epic locations, allows manual folder selection, checks for BepInEx, downloads a Subnautica BepInEx pack if missing, downloads the current mod package, verifies files, retries failed downloads, and preserves backups before replacing an existing mod folder. It writes progress and errors into its log.
+The installer searches common Steam/Epic locations, allows manual folder selection, checks for BepInEx, downloads Tobey's Subnautica BepInEx pack if missing, downloads the mod package, validates archives and required files, retries failed downloads, and preserves backups before replacing an existing mod folder. It requests administrator permission because Steam libraries may be inside protected folders.
 
-The latest installer and mod package are attached to the GitHub release tagged `setup-latest`:
+The workflow publishes both files to the GitHub release tagged `setup-latest` after a successful packaging run:
 https://github.com/StepanMalikov/SubnauticaTogether/releases/tag/setup-latest
+
+The plugin in this automated package is compiled against compile-only game API stubs. That confirms source compatibility with the stubs, not runtime compatibility with every Subnautica build. Test the installed mod in-game before relying on multiplayer features.
 
 **Note:** no installer can guarantee that every failure will fix itself. Network outages, unsupported game builds, missing permissions, antivirus interference, or corrupted game files may still require manual action.
 
