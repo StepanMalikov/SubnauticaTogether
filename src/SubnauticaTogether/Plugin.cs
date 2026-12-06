@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
@@ -14,18 +17,21 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.stepan.subnauticatogether";
     public const string PluginName = "Subnautica Together";
-    public const string PluginVersion = "0.1.5";
+    public const string PluginVersion = "0.1.6";
 
     internal static ManualLogSource Log = null!;
     private LobbyNetwork? _network;
     private ConfigEntry<KeyboardShortcut> _toggleWindowKey = null!;
     private readonly Dictionary<int, RemoteAvatar> _remotePlayers = new Dictionary<int, RemoteAvatar>();
-    private string _address = "127.0.0.1";
+    private readonly List<HostAddressOption> _hostAddresses = new List<HostAddressOption>();
+    private string _address = "";
+    private bool _addressListOpen;
+    private int _selectedHostAddress;
     private string _roomCode = "";
     private string _status = "Not connected";
     private bool _windowOpen = true;
     private bool _guiLogged;
-    private Rect _windowRect = new Rect(20f, 20f, 360f, 300f);
+    private Rect _windowRect = new Rect(20f, 20f, 390f, 390f);
     private Transform? _localPlayer;
     private float _nextPlayerLookup;
     private float _nextPoseSend;
@@ -42,6 +48,7 @@ public sealed class Plugin : BaseUnityPlugin
         };
         _network.RemotePoseReceived += OnRemotePose;
         _network.RemotePlayerLeft += RemoveRemotePlayer;
+        RefreshHostAddresses();
         Log.LogInfo($"{PluginName} {PluginVersion} loaded. Unity {Application.unityVersion}; game {Application.version}.");
     }
 
@@ -71,6 +78,54 @@ public sealed class Plugin : BaseUnityPlugin
 
         foreach (RemoteAvatar avatar in _remotePlayers.Values)
             avatar.Smooth(Time.deltaTime);
+    }
+
+
+    private void RefreshHostAddresses()
+    {
+        _hostAddresses.Clear();
+        try
+        {
+            foreach (NetworkInterface networkInterface in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (networkInterface.OperationalStatus != OperationalStatus.Up ||
+                    networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                    continue;
+
+                foreach (UnicastIPAddressInformation unicast in networkInterface.GetIPProperties().UnicastAddresses)
+                {
+                    IPAddress ip = unicast.Address;
+                    if (ip.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ip) ||
+                        ip.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+                        continue;
+
+                    string adapter = networkInterface.Name + " " + networkInterface.Description;
+                    bool isRadmin = adapter.IndexOf("Radmin", StringComparison.OrdinalIgnoreCase) >= 0;
+                    string label = (isRadmin ? "[Radmin] " : "") + networkInterface.Name + " - " + ip;
+                    _hostAddresses.Add(new HostAddressOption(label, ip.ToString(), isRadmin));
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not enumerate network adapters: " + exception.Message);
+        }
+
+        _hostAddresses.Sort((a, b) =>
+        {
+            if (a.IsRadmin != b.IsRadmin) return a.IsRadmin ? -1 : 1;
+            return string.Compare(a.Label, b.Label, StringComparison.OrdinalIgnoreCase);
+        });
+
+        if (_hostAddresses.Count == 0)
+        {
+            _address = "";
+            _selectedHostAddress = 0;
+            return;
+        }
+
+        _selectedHostAddress = Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1);
+        _address = _hostAddresses[_selectedHostAddress].Address;
     }
 
     private static Transform? FindLocalPlayerTransform()
@@ -172,7 +227,7 @@ public sealed class Plugin : BaseUnityPlugin
         {
             _windowRect.x = Mathf.Clamp(_windowRect.x, 8f, Mathf.Max(8f, Screen.width - _windowRect.width - 8f));
             _windowRect.y = Mathf.Clamp(_windowRect.y, 52f, Mathf.Max(52f, Screen.height - _windowRect.height - 8f));
-            _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "Subnautica Together 0.1.5");
+            _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "Subnautica Together 0.1.6");
         }
 
         GUI.depth = previousDepth;
@@ -184,17 +239,46 @@ public sealed class Plugin : BaseUnityPlugin
     private void DrawWindow(int windowId)
     {
         GUILayout.Label("Maximum 3 players (host + 2)");
-        GUILayout.Space(6f);
+        GUILayout.Label("Host network adapter / IP:");
 
-        if (GUILayout.Button("Create room", GUILayout.Height(30f)))
+        string selectedLabel = _hostAddresses.Count == 0
+            ? "No active IPv4 adapters found"
+            : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Label;
+
+        if (GUILayout.Button((_addressListOpen ? "Hide IP list: " : "Choose IP: ") + selectedLabel, GUILayout.Height(30f)))
+            _addressListOpen = !_addressListOpen;
+
+        if (_addressListOpen)
+        {
+            if (GUILayout.Button("Refresh available IPs"))
+                RefreshHostAddresses();
+
+            foreach (HostAddressOption option in _hostAddresses)
+            {
+                if (GUILayout.Button((_address == option.Address ? "> " : "") + option.Label, GUILayout.Height(25f)))
+                {
+                    _address = option.Address;
+                    _selectedHostAddress = _hostAddresses.IndexOf(option);
+                    _addressListOpen = false;
+                }
+            }
+        }
+
+        GUILayout.Label("Selected IP: " + (_address.Length == 0 ? "not available" : _address));
+        GUILayout.Label("Choose [Radmin] for your Radmin VPN network.");
+
+        if (GUILayout.Button("Create room on selected IP", GUILayout.Height(30f)))
         {
             ClearRemotePlayers();
-            _network?.StartHost();
-            _roomCode = _network?.RoomCode ?? "";
+            if (_hostAddresses.Count == 0) RefreshHostAddresses();
+            if (_address.Length == 0)
+                _status = "No local IPv4 address found. Check your network adapter.";
+            else if (_network != null && _network.StartHost(_address))
+                _roomCode = _network.RoomCode;
         }
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label("Host IP:", GUILayout.Width(75f));
+        GUILayout.Label("Friend IP:", GUILayout.Width(75f));
         _address = GUILayout.TextField(_address);
         GUILayout.EndHorizontal();
 
@@ -215,7 +299,7 @@ public sealed class Plugin : BaseUnityPlugin
             ClearRemotePlayers();
         }
 
-        GUILayout.Space(6f);
+        GUILayout.Space(5f);
         GUILayout.Label("Status: " + _status);
         if (GUILayout.Button("Hide window"))
             _windowOpen = false;
@@ -226,6 +310,20 @@ public sealed class Plugin : BaseUnityPlugin
     {
         ClearRemotePlayers();
         _network?.Dispose();
+    }
+
+    private sealed class HostAddressOption
+    {
+        public string Label { get; }
+        public string Address { get; }
+        public bool IsRadmin { get; }
+
+        public HostAddressOption(string label, string address, bool isRadmin)
+        {
+            Label = label;
+            Address = address;
+            IsRadmin = isRadmin;
+        }
     }
 
     private sealed class RemoteAvatar
