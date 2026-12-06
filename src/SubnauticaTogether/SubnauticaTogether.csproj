@@ -41,5 +41,6 @@
 
   <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(GameDir)' != '' and Exists('$(BepInExDir)\plugins')">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(BepInExDir)\plugins\SubnauticaTogether" />
+    <Copy SourceFiles="$(TargetDir)LiteNetLib.dll" DestinationFolder="$(BepInExDir)\plugins\SubnauticaTogether" Condition="Exists('$(TargetDir)LiteNetLib.dll')" />
   </Target>
 </Project>
