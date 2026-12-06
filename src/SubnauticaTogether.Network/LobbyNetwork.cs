@@ -29,7 +29,6 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketClientPickupRequest = 10;
     private const byte PacketHostPickupResult = 11;
     private const int MaximumReplicatedEntities = 2048;
-    private const int MaximumPickupRequestsPerPeer = 64;
 
     private readonly EventBasedNetListener _listener;
     private readonly Dictionary<int, List<WorldObjectSnapshot>> _remoteWorldSightings =
@@ -37,8 +36,7 @@ public sealed class LobbyNetwork : IDisposable
     private readonly Dictionary<ulong, ReplicatedEntityState> _authoritativeEntities =
         new Dictionary<ulong, ReplicatedEntityState>();
     private readonly HashSet<ulong> _pendingPickupClaims = new HashSet<ulong>();
-    private readonly Dictionary<int, HashSet<ulong>> _recentPickupRequests =
-        new Dictionary<int, HashSet<ulong>>();
+    private readonly Dictionary<int, ulong> _lastPickupRequestIds = new Dictionary<int, ulong>();
     private NetManager? _manager;
     private bool _isHost;
 
@@ -93,7 +91,7 @@ public sealed class LobbyNetwork : IDisposable
         _listener.PeerDisconnectedEvent += (peer, info) =>
         {
             _remoteWorldSightings.Remove(peer.Id);
-            _recentPickupRequests.Remove(peer.Id);
+            _lastPickupRequestIds.Remove(peer.Id);
             SetStatus($"Player left: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
             {
@@ -217,16 +215,16 @@ public sealed class LobbyNetwork : IDisposable
                                 _pendingPickupClaims.Contains(networkId))
                                 break;
 
-                            if (!_recentPickupRequests.TryGetValue(peer.Id, out HashSet<ulong>? recent))
-                            {
-                                recent = new HashSet<ulong>();
-                                _recentPickupRequests[peer.Id] = recent;
-                            }
-                            if (recent.Contains(requestId) || recent.Count >= MaximumPickupRequestsPerPeer)
+                            if (_lastPickupRequestIds.TryGetValue(peer.Id, out ulong lastRequestId) &&
+                                requestId <= lastRequestId)
                                 break;
-                            recent.Add(requestId);
+                            _lastPickupRequestIds[peer.Id] = requestId;
                             _pendingPickupClaims.Add(networkId);
-                            WorldPickupRequested?.Invoke(peer.Id, new WorldPickupRequest(requestId, networkId));
+                            Action<int, WorldPickupRequest>? pickupHandler = WorldPickupRequested;
+                            if (pickupHandler == null)
+                                _pendingPickupClaims.Remove(networkId);
+                            else
+                                pickupHandler.Invoke(peer.Id, new WorldPickupRequest(requestId, networkId));
                         }
                         break;
 
@@ -472,6 +470,11 @@ public sealed class LobbyNetwork : IDisposable
 
         if (accepted)
         {
+            if (item.Sequence == uint.MaxValue)
+            {
+                _pendingPickupClaims.Remove(request.NetworkId);
+                return false;
+            }
             _pendingPickupClaims.Remove(request.NetworkId);
             var despawn = new ReplicatedEntityState(item.NetworkId, item.Kind,
                 ReplicatedEntityOperation.Despawn, item.Sequence + 1,
@@ -683,7 +686,7 @@ public sealed class LobbyNetwork : IDisposable
         _remoteWorldSightings.Clear();
         _authoritativeEntities.Clear();
         _pendingPickupClaims.Clear();
-        _recentPickupRequests.Clear();
+        _lastPickupRequestIds.Clear();
         RoomCode = string.Empty;
         SetStatus("Not connected");
     }
