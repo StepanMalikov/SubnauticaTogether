@@ -54,10 +54,27 @@ public sealed class Plugin : BaseUnityPlugin
     private float _nextInventoryApiCheck;
     private bool _menuApiDumped;
     private float _nextMenuApiCheck;
+    private static Plugin? _instance;
+    private object? _harmony;
+    private Transform? _nativeMenuButtons;
+    private GameObject? _nativeNetworkButton;
+    private readonly List<GameObject> _nativeOriginalButtons = new List<GameObject>();
+    private readonly List<GameObject> _nativePageObjects = new List<GameObject>();
+    private readonly List<GameObject> _nativeMainPage = new List<GameObject>();
+    private readonly List<GameObject> _nativeHostPage = new List<GameObject>();
+    private readonly List<GameObject> _nativeJoinPage = new List<GameObject>();
+    private GameObject? _nativeMainStatus;
+    private GameObject? _nativeHostStatus;
+    private GameObject? _nativeJoinStatus;
+    private object? _nativeIpInput;
+    private object? _nativeRoomInput;
+    private bool _nativeMenuInjected;
 
     private void Awake()
     {
         Log = Logger;
+        _instance = this;
+        InstallMainMenuPatch();
         _toggleWindowKey = Config.Bind("General", "ToggleWindowKey", new KeyboardShortcut(KeyCode.F6), "Keyboard shortcut for showing or hiding the multiplayer window.");
         _network = new LobbyNetwork();
         _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
@@ -73,6 +90,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void Update()
     {
         _network?.PollEvents();
+        RefreshNativeMenuStatus();
 
         // Discover the exact main-menu API and live hierarchy in this game build.
         // This is intentionally diagnostic-only until the runtime signatures and
@@ -233,7 +251,7 @@ public sealed class Plugin : BaseUnityPlugin
     {
         string[] candidates =
         {
-            "MainMenuPrimaryOption", "MainMenuGroup",
+            "uGUI_MainMenu", "MainMenuPrimaryOption", "MainMenuGroup",
             "MainMenuPrimaryOptionsMenu", "MainMenuController"
         };
 
@@ -249,6 +267,428 @@ public sealed class Plugin : BaseUnityPlugin
             catch { }
         }
         return false;
+    }
+
+    private void InstallMainMenuPatch()
+    {
+        try
+        {
+            Type? harmonyType = FindGameType("HarmonyLib.Harmony");
+            Type? harmonyMethodType = FindGameType("HarmonyLib.HarmonyMethod");
+            Type? menuType = FindGameType("uGUI_MainMenu");
+            if (harmonyType == null || harmonyMethodType == null || menuType == null)
+            {
+                Log.LogWarning("Native menu patch unavailable: Harmony or uGUI_MainMenu type was not found.");
+                return;
+            }
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Static |
+                BindingFlags.Public | BindingFlags.NonPublic;
+            MethodInfo? awake = menuType.GetMethod("Awake", flags);
+            MethodInfo? postfix = typeof(Plugin).GetMethod(nameof(MainMenuAwakePostfix),
+                BindingFlags.Static | BindingFlags.NonPublic);
+            if (awake == null || postfix == null)
+            {
+                Log.LogWarning("Native menu patch unavailable: uGUI_MainMenu.Awake or postfix method was not found.");
+                return;
+            }
+
+            object? harmony = Activator.CreateInstance(harmonyType, new object[] { PluginGuid });
+            object? harmonyMethod = Activator.CreateInstance(harmonyMethodType, new object[] { postfix });
+            MethodInfo? patchMethod = null;
+            foreach (MethodInfo candidate in harmonyType.GetMethods(flags))
+            {
+                if (candidate.Name == "Patch" && candidate.GetParameters().Length == 5)
+                {
+                    patchMethod = candidate;
+                    break;
+                }
+            }
+            if (harmony == null || harmonyMethod == null || patchMethod == null)
+            {
+                Log.LogWarning("Native menu patch unavailable: Harmony Patch API could not be resolved.");
+                return;
+            }
+
+            patchMethod.Invoke(harmony, new object?[] { awake, null, harmonyMethod, null, null });
+            _harmony = harmony;
+            Log.LogInfo("Installed native main-menu patch on uGUI_MainMenu.Awake.");
+
+            // Also handle the uncommon case where the menu was created before
+            // this plugin finished initializing.
+            UnityEngine.Object[] liveMenus = UnityEngine.Object.FindObjectsOfType(menuType);
+            foreach (UnityEngine.Object item in liveMenus)
+            {
+                Component? component = item as Component;
+                if (component != null) InjectNativeMainMenu(component);
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not install native main-menu patch: " + exception);
+        }
+    }
+
+    private static void MainMenuAwakePostfix(object __instance)
+    {
+        Component? menu = __instance as Component;
+        if (menu != null) _instance?.InjectNativeMainMenu(menu);
+    }
+
+    private void InjectNativeMainMenu(Component menu)
+    {
+        if (_nativeMenuInjected && _nativeMenuButtons != null) return;
+
+        Type? optionsType = FindGameType("MainMenuPrimaryOptionsMenu");
+        if (optionsType == null)
+        {
+            Log.LogWarning("Native menu injection failed: MainMenuPrimaryOptionsMenu was not found.");
+            return;
+        }
+
+        Component[] options = GetComponentsInChildren(menu.gameObject, optionsType);
+        if (options.Length == 0)
+        {
+            Log.LogWarning("Native menu injection failed: no MainMenuPrimaryOptionsMenu component in uGUI_MainMenu.");
+            return;
+        }
+
+        Transform optionsRoot = options[0].transform;
+        Transform? playButtonTransform = optionsRoot.Find("PrimaryOptions/MenuButtons/ButtonPlay");
+        if (playButtonTransform == null)
+        {
+            Log.LogWarning("Native menu injection failed: PrimaryOptions/MenuButtons/ButtonPlay path was not found.");
+            return;
+        }
+
+        Transform? buttonsRoot = playButtonTransform.parent;
+        if (buttonsRoot == null) return;
+
+        _nativeMenuButtons = buttonsRoot;
+        _nativeOriginalButtons.Clear();
+        _nativePageObjects.Clear();
+        _nativeMainPage.Clear();
+        _nativeHostPage.Clear();
+        _nativeJoinPage.Clear();
+
+        for (int i = 0; i < buttonsRoot.childCount; i++)
+        {
+            Transform child = buttonsRoot.GetChild(i);
+            if (child != null) _nativeOriginalButtons.Add(child.gameObject);
+        }
+
+        GameObject template = playButtonTransform.gameObject;
+        _nativeNetworkButton = CreateNativeButton(template, buttonsRoot, "ButtonSubnauticaTogether",
+            "СЕТЕВАЯ ИГРА", OpenNativeNetworkPage, false);
+        SetSiblingIndex(_nativeNetworkButton.transform, 1);
+
+        _nativeMainPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTCreateServer",
+            "СОЗДАТЬ СЕРВЕР", OpenNativeHostPage, true));
+        _nativeMainPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTJoinGame",
+            "ПОДКЛЮЧИТЬСЯ К ИГРЕ", OpenNativeJoinPage, true));
+        _nativeMainStatus = CreateNativeButton(template, buttonsRoot, "ButtonSTMainStatus",
+            _status, null, true);
+        _nativeMainPage.Add(_nativeMainStatus);
+        _nativeMainPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTMainBack",
+            "НАЗАД", ReturnToOriginalMainMenu, true));
+
+        _nativeHostPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTStartHost",
+            "ЗАПУСТИТЬ СЕРВЕР", StartHostFromNativeMenu, true));
+        _nativeHostStatus = CreateNativeButton(template, buttonsRoot, "ButtonSTHostStatus",
+            "Выбери запуск сервера", null, true);
+        _nativeHostPage.Add(_nativeHostStatus);
+        _nativeHostPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTHostBack",
+            "НАЗАД", OpenNativeNetworkPage, true));
+
+        _nativeIpInput = CreateNativeInput(template, buttonsRoot, "InputSTHostAddress", "");
+        _nativeRoomInput = CreateNativeInput(template, buttonsRoot, "InputSTRoomCode", "");
+        GameObject ipInputObject = (_nativeIpInput as Component)?.gameObject
+            ?? FindLastCreatedInput(buttonsRoot, "InputSTHostAddress");
+        GameObject roomInputObject = (_nativeRoomInput as Component)?.gameObject
+            ?? FindLastCreatedInput(buttonsRoot, "InputSTRoomCode");
+        if (ipInputObject != null) _nativeJoinPage.Add(ipInputObject);
+        if (roomInputObject != null) _nativeJoinPage.Add(roomInputObject);
+        _nativeJoinPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTConnect",
+            "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, true));
+        _nativeJoinStatus = CreateNativeButton(template, buttonsRoot, "ButtonSTJoinStatus",
+            "Введи IP хоста и код комнаты", null, true);
+        _nativeJoinPage.Add(_nativeJoinStatus);
+        _nativeJoinPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTJoinBack",
+            "НАЗАД", OpenNativeNetworkPage, true));
+
+        _nativeMenuInjected = true;
+        ReturnToOriginalMainMenu();
+        Log.LogInfo("Inserted native 'СЕТЕВАЯ ИГРА' item below Play and created native host/join pages.");
+    }
+
+    private static Component[] GetComponentsInChildren(GameObject root, Type type)
+    {
+        try
+        {
+            MethodInfo? method = typeof(GameObject).GetMethod("GetComponentsInChildren",
+                new[] { typeof(Type), typeof(bool) });
+            return method?.Invoke(root, new object[] { type, true }) as Component[] ?? Array.Empty<Component>();
+        }
+        catch { return Array.Empty<Component>(); }
+    }
+
+    private GameObject CreateNativeButton(GameObject template, Transform parent, string name,
+        string label, Action? callback, bool pageObject)
+    {
+        GameObject clone = UnityEngine.Object.Instantiate(template);
+        clone.name = name;
+        SetParent(clone.transform, parent);
+        SetNativeButtonText(clone, label);
+        BindNativeButton(clone, callback);
+        if (pageObject) _nativePageObjects.Add(clone);
+        clone.SetActive(false);
+        return clone;
+    }
+
+    private object? CreateNativeInput(GameObject template, Transform parent, string name, string initialText)
+    {
+        Type? inputType = FindGameType("TMPro.TMP_InputField");
+        if (inputType == null)
+        {
+            Log.LogWarning("TMP_InputField was not found; native join fields could not be created.");
+            return null;
+        }
+
+        GameObject clone = UnityEngine.Object.Instantiate(template);
+        clone.name = name;
+        SetParent(clone.transform, parent);
+
+        Type? buttonType = FindGameType("UnityEngine.UI.Button");
+        if (buttonType != null)
+        {
+            Component? oldButton = GetComponentByType(clone, buttonType);
+            if (oldButton != null) Destroy(oldButton);
+        }
+
+        object? input = clone.AddComponent(inputType);
+        if (input == null) return null;
+        Type? textType = FindGameType("TMPro.TextMeshProUGUI");
+        Component? textComponent = textType == null ? null : GetComponentsInChildren(clone, textType).FirstOrDefault();
+        if (textComponent == null)
+        {
+            textType = FindGameType("TMPro.TMP_Text");
+            textComponent = textType == null ? null : GetComponentsInChildren(clone, textType).FirstOrDefault();
+        }
+        if (textComponent != null)
+        {
+            SetMember(input, "textComponent", textComponent);
+            SetMember(textComponent, "text", initialText);
+            try
+            {
+                PropertyInfo? alignment = textComponent.GetType().GetProperty("alignment");
+                if (alignment != null && alignment.PropertyType.IsEnum)
+                {
+                    object value = Enum.Parse(alignment.PropertyType, "MidlineLeft", true);
+                    alignment.SetValue(textComponent, value, null);
+                }
+            }
+            catch { }
+        }
+
+        Component? image = GetComponentByType(clone, FindGameType("UnityEngine.UI.Image"));
+        if (image != null) SetMember(input, "targetGraphic", image);
+        Component? rect = GetComponentByType(clone, FindGameType("UnityEngine.RectTransform"));
+        if (rect != null) SetMember(input, "textViewport", rect);
+        SetMember(input, "text", initialText);
+        _nativePageObjects.Add(clone);
+        clone.SetActive(false);
+        return input;
+    }
+
+    private static GameObject FindLastCreatedInput(Transform parent, string name)
+    {
+        for (int i = parent.childCount - 1; i >= 0; i--)
+        {
+            Transform child = parent.GetChild(i);
+            if (child != null && child.gameObject.name == name) return child.gameObject;
+        }
+        return null!;
+    }
+
+    private static Component? GetComponentByType(GameObject gameObject, Type? type)
+    {
+        if (type == null) return null;
+        try
+        {
+            MethodInfo? method = typeof(GameObject).GetMethod("GetComponent", new[] { typeof(Type) });
+            return method?.Invoke(gameObject, new object[] { type }) as Component;
+        }
+        catch { return null; }
+    }
+
+    private static void SetParent(Transform child, Transform parent)
+    {
+        try
+        {
+            MethodInfo? method = typeof(Transform).GetMethod("SetParent", new[] { typeof(Transform), typeof(bool) });
+            method?.Invoke(child, new object[] { parent, false });
+        }
+        catch { }
+    }
+
+    private static void SetSiblingIndex(Transform transform, int index)
+    {
+        try
+        {
+            MethodInfo? method = typeof(Transform).GetMethod("SetSiblingIndex", new[] { typeof(int) });
+            method?.Invoke(transform, new object[] { index });
+        }
+        catch { }
+    }
+
+    private static bool SetMember(object target, string name, object? value)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        PropertyInfo? property = target.GetType().GetProperty(name, flags);
+        if (property != null && property.CanWrite)
+        {
+            try { property.SetValue(target, value, null); return true; } catch { }
+        }
+        FieldInfo? field = target.GetType().GetField(name, flags);
+        if (field != null)
+        {
+            try { field.SetValue(target, value); return true; } catch { }
+        }
+        return false;
+    }
+
+    private static object? GetMember(object target, string name)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        PropertyInfo? property = target.GetType().GetProperty(name, flags);
+        if (property != null) { try { return property.GetValue(target, null); } catch { } }
+        FieldInfo? field = target.GetType().GetField(name, flags);
+        if (field != null) { try { return field.GetValue(target); } catch { } }
+        return null;
+    }
+
+    private static void SetNativeButtonText(GameObject buttonObject, string text)
+    {
+        Type? textType = FindGameType("TMPro.TextMeshProUGUI")
+            ?? FindGameType("TextMeshProUGUI")
+            ?? FindGameType("UnityEngine.UI.Text");
+        if (textType == null) return;
+        Component[] labels = GetComponentsInChildren(buttonObject, textType);
+        if (labels.Length == 0)
+        {
+            Type? tmpTextType = FindGameType("TMPro.TMP_Text");
+            if (tmpTextType != null) labels = GetComponentsInChildren(buttonObject, tmpTextType);
+        }
+        foreach (Component label in labels)
+        {
+            SetMember(label, "text", text);
+            Type? translationType = FindGameType("TranslationLiveUpdate");
+            if (translationType != null)
+            {
+                Component? translation = GetComponentByType(label.gameObject, translationType);
+                if (translation != null) Destroy(translation);
+            }
+        }
+    }
+
+    private void BindNativeButton(GameObject buttonObject, Action? callback)
+    {
+        Type? buttonType = FindGameType("UnityEngine.UI.Button");
+        Component? button = GetComponentByType(buttonObject, buttonType);
+        if (button == null) return;
+        object? clickEvent = GetMember(button, "onClick");
+        if (clickEvent == null) return;
+        try
+        {
+            clickEvent.GetType().GetMethod("RemoveAllListeners", Type.EmptyTypes)?.Invoke(clickEvent, null);
+            if (callback == null) return;
+            MethodInfo? addListener = clickEvent.GetType().GetMethod("AddListener");
+            Type? delegateType = addListener?.GetParameters()[0].ParameterType;
+            if (addListener == null || delegateType == null) return;
+            Delegate listener = Delegate.CreateDelegate(delegateType, callback.Target, callback.Method);
+            addListener.Invoke(clickEvent, new object[] { listener });
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not bind native menu button " + buttonObject.name + ": " + exception.Message);
+        }
+    }
+
+    private void OpenNativeNetworkPage() => ShowNativePage(_nativeMainPage);
+    private void OpenNativeHostPage() => ShowNativePage(_nativeHostPage);
+    private void OpenNativeJoinPage()
+    {
+        SetMember(_nativeIpInput ?? new object(), "text", _friendAddress);
+        SetMember(_nativeRoomInput ?? new object(), "text", _roomCode);
+        ShowNativePage(_nativeJoinPage);
+    }
+
+    private void ShowNativePage(List<GameObject> page)
+    {
+        foreach (GameObject original in _nativeOriginalButtons) if (original != null) original.SetActive(false);
+        if (_nativeNetworkButton != null) _nativeNetworkButton.SetActive(false);
+        foreach (GameObject item in _nativePageObjects) if (item != null) item.SetActive(false);
+        foreach (GameObject item in page) if (item != null) item.SetActive(true);
+        RefreshNativeMenuStatus();
+    }
+
+    private void ReturnToOriginalMainMenu()
+    {
+        foreach (GameObject item in _nativePageObjects) if (item != null) item.SetActive(false);
+        foreach (GameObject original in _nativeOriginalButtons) if (original != null) original.SetActive(true);
+        if (_nativeNetworkButton != null) _nativeNetworkButton.SetActive(true);
+    }
+
+    private void StartHostFromNativeMenu()
+    {
+        RefreshHostAddresses();
+        if (_hostAddresses.Count == 0)
+        {
+            _status = "Не найден активный IPv4-адрес";
+        }
+        else
+        {
+            ClearRemotePlayers();
+            ResetLocalPoseSampling();
+            string ip = _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
+            _friendAddress = ip;
+            if (_network != null && _network.StartHost(ip))
+            {
+                _roomCode = _network.RoomCode;
+                _status = "Сервер создан · IP " + ip + " · код " + _roomCode;
+            }
+        }
+        RefreshNativeMenuStatus();
+    }
+
+    private void StartClientFromNativeMenu()
+    {
+        _friendAddress = ReadInputText(_nativeIpInput).Trim();
+        _roomCode = ReadInputText(_nativeRoomInput).Trim();
+        if (string.IsNullOrWhiteSpace(_friendAddress) || string.IsNullOrWhiteSpace(_roomCode))
+            _status = "Введи IP хоста и код комнаты";
+        else
+        {
+            ClearRemotePlayers();
+            ResetLocalPoseSampling();
+            _network?.StartClient(_friendAddress, _roomCode);
+        }
+        RefreshNativeMenuStatus();
+    }
+
+    private static string ReadInputText(object? input)
+        => input == null ? string.Empty : Convert.ToString(GetMember(input, "text")) ?? string.Empty;
+
+    private void RefreshNativeMenuStatus()
+    {
+        if (_nativeMainStatus != null) SetNativeButtonText(_nativeMainStatus, _status);
+        if (_nativeHostStatus != null)
+        {
+            string details = string.IsNullOrEmpty(_roomCode) ? _status :
+                _status + " · IP " + _friendAddress + " · код " + _roomCode;
+            SetNativeButtonText(_nativeHostStatus, details);
+        }
+        if (_nativeJoinStatus != null) SetNativeButtonText(_nativeJoinStatus, _status);
     }
 
     private void DumpMainMenuApi()
@@ -661,10 +1101,11 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         bool mainMenu = _localPlayer == null;
+        // The main-menu entry and its pages are real Unity UI objects cloned
+        // from the game's own Play button. The legacy IMGUI window is in-game only.
         if (mainMenu)
         {
-            Rect networkButton = new Rect((Screen.width - 270f) * 0.5f, Screen.height * 0.615f, 270f, 42f);
-            if (GUI.Button(networkButton, "СЕТЕВАЯ ИГРА")) { _menuPage = 0; _windowOpen = true; }
+            _windowOpen = false;
         }
         else if (_toggleWindowKey.Value.IsDown())
         {
@@ -672,7 +1113,7 @@ public sealed class Plugin : BaseUnityPlugin
             if (_windowOpen) _menuPage = 0;
         }
 
-        if (_windowOpen)
+        if (_windowOpen && !mainMenu)
         {
             _windowRect.x = Mathf.Clamp(_windowRect.x, 8f, Mathf.Max(8f, Screen.width - _windowRect.width - 8f));
             _windowRect.y = Mathf.Clamp(_windowRect.y, 8f, Mathf.Max(8f, Screen.height - _windowRect.height - 8f));
