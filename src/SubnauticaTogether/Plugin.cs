@@ -17,7 +17,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.stepan.subnauticatogether";
     public const string PluginName = "Subnautica Together";
-    public const string PluginVersion = "0.1.6";
+    public const string PluginVersion = "0.2.0";
 
     internal static ManualLogSource Log = null!;
     private LobbyNetwork? _network;
@@ -29,9 +29,10 @@ public sealed class Plugin : BaseUnityPlugin
     private int _selectedHostAddress;
     private string _roomCode = "";
     private string _status = "Not connected";
-    private bool _windowOpen = true;
+    private bool _windowOpen;
+    private int _menuPage;
     private bool _guiLogged;
-    private Rect _windowRect = new Rect(20f, 20f, 390f, 390f);
+    private Rect _windowRect = new Rect(20f, 70f, 410f, 470f);
     private Transform? _localPlayer;
     private float _nextPlayerLookup;
     private float _nextPoseSend;
@@ -198,8 +199,6 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnGUI()
     {
-        // Draw above the game's IMGUI layers so the fallback control cannot be
-        // covered by Subnautica's HUD or another mod's default-depth controls.
         int previousDepth = GUI.depth;
         Color previousColor = GUI.color;
         Color previousBackground = GUI.backgroundColor;
@@ -207,25 +206,43 @@ public sealed class Plugin : BaseUnityPlugin
 
         GUI.depth = -10000;
         GUI.color = Color.white;
-        GUI.backgroundColor = new Color(0.08f, 0.22f, 0.30f, 0.96f);
+        GUI.backgroundColor = new Color(0.035f, 0.12f, 0.17f, 0.97f);
         GUI.contentColor = Color.white;
 
         if (!_guiLogged)
         {
             _guiLogged = true;
-            Log.LogInfo($"Subnautica Together OnGUI is running. Screen: {Screen.width}x{Screen.height}.");
+            Log.LogInfo($"Subnautica Together menu UI is running. Screen: {Screen.width}x{Screen.height}.");
         }
 
-        // This tab stays visible even when F6 hides the main window.
-        Rect toggleRect = new Rect(Mathf.Max(8f, Screen.width - 218f), 12f, 206f, 34f);
-        if (GUI.Button(toggleRect, _windowOpen ? "Hide Subnautica Together" : "Open Subnautica Together"))
+        // In the main menu there is no Player.main yet. Place our entry point
+        // in the central menu column, immediately above the standard Play area.
+        bool mainMenu = _localPlayer == null;
+        if (mainMenu)
+        {
+            Rect networkButton = new Rect(
+                (Screen.width - 270f) * 0.5f,
+                Screen.height * 0.615f,
+                270f,
+                42f);
+            if (GUI.Button(networkButton, "СЕТЕВАЯ ИГРА"))
+            {
+                _menuPage = 0;
+                _windowOpen = true;
+            }
+        }
+        else if (_toggleWindowKey.Value.IsDown())
+        {
             _windowOpen = !_windowOpen;
+            if (_windowOpen)
+                _menuPage = 0;
+        }
 
         if (_windowOpen)
         {
             _windowRect.x = Mathf.Clamp(_windowRect.x, 8f, Mathf.Max(8f, Screen.width - _windowRect.width - 8f));
-            _windowRect.y = Mathf.Clamp(_windowRect.y, 52f, Mathf.Max(52f, Screen.height - _windowRect.height - 8f));
-            _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "Subnautica Together 0.1.6");
+            _windowRect.y = Mathf.Clamp(_windowRect.y, 8f, Mathf.Max(8f, Screen.height - _windowRect.height - 8f));
+            _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "SUBNAUTICA TOGETHER");
         }
 
         GUI.depth = previousDepth;
@@ -236,75 +253,120 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void DrawWindow(int windowId)
     {
-        GUILayout.Label("Maximum 3 players (host + 2)");
-        GUILayout.Label("Host network adapter / IP:");
+        GUILayout.Label("СЕТЕВАЯ ИГРА");
+        GUILayout.Label("До 3 игроков · хост + 2 друга");
+        GUILayout.Space(10f);
 
-        string selectedLabel = _hostAddresses.Count == 0
-            ? "No active IPv4 adapters found"
-            : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Label;
-
-        if (GUILayout.Button((_addressListOpen ? "Hide IP list: " : "Choose IP: ") + selectedLabel, GUILayout.Height(30f)))
-            _addressListOpen = !_addressListOpen;
-
-        if (_addressListOpen)
+        if (_menuPage == 0)
         {
-            if (GUILayout.Button("Refresh available IPs"))
-                RefreshHostAddresses();
-
-            foreach (HostAddressOption option in _hostAddresses)
+            GUILayout.Label("Выбери, что хочешь сделать:");
+            GUILayout.Space(8f);
+            if (GUILayout.Button("СОЗДАТЬ СЕРВЕР", GUILayout.Height(42f)))
             {
-                if (GUILayout.Button((_hostAddresses[_selectedHostAddress].Address == option.Address ? "> " : "") + option.Label, GUILayout.Height(25f)))
+                RefreshHostAddresses();
+                _menuPage = 1;
+            }
+            if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ К ИГРЕ", GUILayout.Height(42f)))
+                _menuPage = 2;
+        }
+        else if (_menuPage == 1)
+        {
+            GUILayout.Label("СОЗДАНИЕ СЕРВЕРА");
+            GUILayout.Label("Выбери сетевой адаптер, через который друг подключится:");
+            string selectedLabel = _hostAddresses.Count == 0
+                ? "Нет активных IPv4-адресов"
+                : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Label;
+
+            if (GUILayout.Button("СЕТЬ: " + selectedLabel, GUILayout.Height(32f)))
+                _addressListOpen = !_addressListOpen;
+
+            if (_addressListOpen)
+            {
+                if (GUILayout.Button("Обновить список адресов"))
+                    RefreshHostAddresses();
+
+                foreach (HostAddressOption option in _hostAddresses)
                 {
-                    _selectedHostAddress = _hostAddresses.IndexOf(option);
-                    _addressListOpen = false;
+                    bool selected = _hostAddresses.Count > 0 &&
+                        _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address == option.Address;
+                    if (GUILayout.Button((selected ? "✓ " : "") + option.Label, GUILayout.Height(27f)))
+                    {
+                        _selectedHostAddress = _hostAddresses.IndexOf(option);
+                        _addressListOpen = false;
+                    }
                 }
             }
+
+            GUILayout.Label("Твой IP: " + (_hostAddresses.Count == 0
+                ? "не найден"
+                : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address));
+            GUILayout.Label("Для игры через Radmin выбирай адрес [Radmin].");
+            if (GUILayout.Button("ЗАПУСТИТЬ СЕРВЕР", GUILayout.Height(40f)))
+            {
+                ClearRemotePlayers();
+                if (_hostAddresses.Count == 0)
+                    RefreshHostAddresses();
+
+                if (_hostAddresses.Count == 0)
+                    _status = "Не найден активный IPv4-адрес.";
+                else
+                {
+                    string selectedIp = _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
+                    _friendAddress = selectedIp;
+                    if (_network != null && _network.StartHost(selectedIp))
+                        _roomCode = _network.RoomCode;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(_roomCode))
+            {
+                GUILayout.Space(6f);
+                GUILayout.Label("IP ДЛЯ ДРУГА: " + _friendAddress);
+                GUILayout.Label("КОД КОМНАТЫ: " + _roomCode);
+                GUILayout.Label("Отправь другу IP и код комнаты.");
+            }
+            GUILayout.Space(8f);
+            GUILayout.Label("Важно: сейчас сервер создаёт сетевую комнату. Общий мир и постоянное сохранение ещё разрабатываются.");
+        }
+        else if (_menuPage == 2)
+        {
+            GUILayout.Label("ПОДКЛЮЧЕНИЕ К СЕРВЕРУ");
+            GUILayout.Label("IP компьютера хоста:");
+            _friendAddress = GUILayout.TextField(_friendAddress);
+            GUILayout.Space(5f);
+            GUILayout.Label("Код комнаты:");
+            _roomCode = GUILayout.TextField(_roomCode);
+
+            if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ", GUILayout.Height(40f)))
+            {
+                ClearRemotePlayers();
+                _network?.StartClient(_friendAddress.Trim(), _roomCode.Trim());
+            }
         }
 
-        GUILayout.Label("Selected host IP: " + (_hostAddresses.Count == 0 ? "not available" : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address));
-        GUILayout.Label("Choose [Radmin] for your Radmin VPN network.");
-
-        if (GUILayout.Button("Create room on selected IP", GUILayout.Height(30f)))
+        GUILayout.Space(10f);
+        GUILayout.Label("СОСТОЯНИЕ: " + _status);
+        if (_network != null && (_status.StartsWith("Room created", StringComparison.Ordinal) ||
+            _status.StartsWith("Connected", StringComparison.Ordinal)))
         {
-            ClearRemotePlayers();
-            if (_hostAddresses.Count == 0) RefreshHostAddresses();
-            if (_hostAddresses.Count == 0)
-                _status = "No local IPv4 address found. Check your network adapter.";
-            else
+            if (GUILayout.Button("ОТКЛЮЧИТЬСЯ"))
             {
-                string selectedIp = _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
-                _friendAddress = selectedIp;
-                if (_network != null && _network.StartHost(selectedIp))
-                    _roomCode = _network.RoomCode;
+                _network.Stop();
+                ClearRemotePlayers();
+                _roomCode = "";
             }
         }
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label("Friend IP:", GUILayout.Width(75f));
-        _friendAddress = GUILayout.TextField(_friendAddress);
-        GUILayout.EndHorizontal();
-
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("Room code:", GUILayout.Width(75f));
-        _roomCode = GUILayout.TextField(_roomCode);
-        GUILayout.EndHorizontal();
-
-        if (GUILayout.Button("Join room", GUILayout.Height(30f)))
+        if (_menuPage != 0 && GUILayout.Button("НАЗАД", GUILayout.Height(30f)))
         {
-            ClearRemotePlayers();
-            _network?.StartClient(_friendAddress.Trim(), _roomCode.Trim());
+            _menuPage = 0;
+            _addressListOpen = false;
         }
-
-        if (GUILayout.Button("Disconnect"))
-        {
-            _network?.Stop();
-            ClearRemotePlayers();
-        }
-
-        GUILayout.Space(5f);
-        GUILayout.Label("Status: " + _status);
-        if (GUILayout.Button("Hide window"))
+        if (GUILayout.Button("ЗАКРЫТЬ", GUILayout.Height(30f)))
             _windowOpen = false;
+        GUILayout.EndHorizontal();
+
         GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
     }
 
