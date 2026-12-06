@@ -610,7 +610,21 @@ public sealed class Plugin : BaseUnityPlugin
         if (clickEvent == null) return;
         try
         {
-            clickEvent.GetType().GetMethod("RemoveAllListeners", Type.EmptyTypes)?.Invoke(clickEvent, null);
+            // Replace the cloned Play button's UnityEvent entirely. RemoveAllListeners
+            // would leave persistent Play-button listeners attached to the clone.
+            Type? eventType = buttonType?.GetNestedType("ButtonClickedEvent",
+                BindingFlags.Public | BindingFlags.NonPublic);
+            object? cleanEvent = eventType == null ? null : Activator.CreateInstance(eventType);
+            if (cleanEvent != null)
+            {
+                SetMember(button, "onClick", cleanEvent);
+                clickEvent = cleanEvent;
+            }
+            else
+            {
+                clickEvent.GetType().GetMethod("RemoveAllListeners", Type.EmptyTypes)?.Invoke(clickEvent, null);
+            }
+
             if (callback == null) return;
             MethodInfo? addListener = clickEvent.GetType().GetMethod("AddListener");
             Type? delegateType = addListener?.GetParameters()[0].ParameterType;
