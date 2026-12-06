@@ -249,7 +249,8 @@ public sealed class LobbyNetwork : IDisposable
                                 slot >= 0 && slot < PlayerInventorySnapshot.MaximumSlots &&
                                 targetSlot >= -1 && targetSlot < PlayerInventorySnapshot.MaximumSlots &&
                                 !string.IsNullOrWhiteSpace(techType) && techType.Length <= InventoryStack.MaximumTechTypeLength &&
-                                amount >= 1 && amount <= InventoryStack.MaximumAmount)
+                                amount >= 1 && amount <= InventoryStack.MaximumAmount &&
+                                IsInventoryActionConsistent(peer.Id, action, slot, targetSlot, techType, amount))
                                 InventoryActionRequested?.Invoke(peer.Id,
                                     new InventoryActionRequest(action, slot, targetSlot, techType, amount));
                         }
@@ -933,6 +934,36 @@ public sealed class LobbyNetwork : IDisposable
         writer.Put(accepted ? techTypeId : -1);
         writer.Put(accepted ? amount : 0);
         recipient.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private bool IsInventoryActionConsistent(int peerId, InventoryAction action,
+        int slot, int targetSlot, string techType, int amount)
+    {
+        // A remote peer's action is only an intent. Require a recent owner-reported
+        // source slot and matching TechType/amount before exposing it to a game adapter.
+        if (!_clientReportedInventories.TryGetValue(peerId, out PlayerInventorySnapshot? snapshot))
+            return false;
+
+        InventoryStack? source = null;
+        foreach (InventoryStack stack in snapshot.Stacks)
+            if (stack.Slot == slot) { source = stack; break; }
+
+        if (source == null || !string.Equals(source.TechType, techType, StringComparison.Ordinal) ||
+            amount > source.Amount)
+            return false;
+
+        switch (action)
+        {
+            case InventoryAction.Drop:
+                return targetSlot == -1;
+            case InventoryAction.Move:
+                return targetSlot >= 0 && targetSlot != slot;
+            case InventoryAction.Use:
+            case InventoryAction.Pickup:
+                return targetSlot == -1;
+            default:
+                return false;
+        }
     }
 
     /// <summary>Client sends an intent; the host-side game adapter must validate it.</summary>
