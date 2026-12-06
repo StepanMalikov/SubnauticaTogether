@@ -61,7 +61,7 @@ internal sealed class LobbyNetwork : IDisposable
                 BroadcastPlayerCount();
         };
 
-        _listener.NetworkReceiveEvent += (peer, reader, channel, deliveryMethod) =>
+        _listener.NetworkReceiveEvent += (peer, reader, deliveryMethod, channel) =>
         {
             // AutoRecycle is enabled on NetManager, so LiteNetLib recycles this reader.
             string message = reader.GetString();
