@@ -2,7 +2,12 @@ using System;
 
 namespace UnityEngine
 {
-    public class Object { public static void Destroy(Object value) { } }
+    public class Object
+    {
+        public static void Destroy(Object value) { }
+        public static Object[] FindObjectsOfType(Type type) => Array.Empty<Object>();
+        public int GetInstanceID() => 0;
+    }
     public class Component : Object
     {
         public Transform transform => null;
@@ -52,7 +57,7 @@ namespace UnityEngine
         public Rect(float x,float y,float width,float height) { this.x=x;this.y=y;this.width=width;this.height=height; }
     }
     public enum KeyCode { F6 }
-    public enum PrimitiveType { Capsule }
+    public enum PrimitiveType { Capsule, Sphere }
     public static class Mathf
     {
         public static float Clamp(float v,float min,float max)=>Math.Max(min,Math.Min(max,v));
@@ -70,6 +75,8 @@ namespace UnityEngine
         public static Color backgroundColor {get;set;}
         public static Color contentColor {get;set;}
         public static bool Button(Rect rect,string text)=>false;
+        public static void Box(Rect rect,string text) { }
+        public static void Label(Rect rect,string text) { }
         public static Rect Window(int id,Rect rect,Action<int> draw,string title)=>rect;
         public static void DragWindow(Rect rect) { }
     }
