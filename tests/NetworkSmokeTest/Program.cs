@@ -97,6 +97,7 @@ bool secondClientConnected = false;
 bool secondClientObservedHostLoss = false;
 bool clientReceivedPrivateInventory = false;
 bool secondClientReceivedPrivateInventory = false;
+bool hostStoredClientPrivateInventory = false;
 bool hostReceivedClientAnimation = false;
 bool clientReceivedHostAnimation = false;
 bool secondClientReceivedClientAnimation = false;
@@ -105,6 +106,13 @@ bool secondClientReceivedPickupDespawn = false;
 bool inventoryActionSent = false;
 
 host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
+host.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
+{
+    if (peerId >= 0 && snapshot.Sequence == 12 &&
+        snapshot.Stacks.Count == 2 && snapshot.Stacks[0].TechType == "Titanium" &&
+        snapshot.Stacks[1].TechType == "Copper")
+        hostStoredClientPrivateInventory = true;
+};
 host.RemoteAnimationReceived += (id, snapshot) =>
 {
     if (id >= 0 && snapshot.Sequence == animationSnapshot.Sequence &&
@@ -273,12 +281,24 @@ bool interactionSent = false;
 bool pickupEntityPublished = false;
 bool clientAnimationSent = false;
 bool hostAnimationSent = false;
+bool clientInventorySnapshotSent = false;
 
 while (timer.Elapsed < TimeSpan.FromSeconds(8))
 {
     host.PollEvents();
     client.PollEvents();
     secondClient.PollEvents();
+
+    if (clientConnected && !clientInventorySnapshotSent)
+    {
+        var clientInventory = new PlayerInventorySnapshot(12, new[]
+        {
+            new InventoryStack(1, "Titanium", 3),
+            new InventoryStack(6, "Copper", 1)
+        });
+        client.SendLocalPrivateInventorySnapshot(clientInventory);
+        clientInventorySnapshotSent = true;
+    }
 
     if (clientConnected && !clientAnimationSent)
     {
@@ -369,6 +389,7 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         hostReceivedPickupRequest && clientReceivedPickupGrant && clientReceivedPickupDespawn &&
         secondClientConnected && clientReceivedPrivateInventory && !secondClientReceivedPrivateInventory &&
         !secondClientReceivedPickupGrant && secondClientReceivedPickupDespawn &&
+        hostStoredClientPrivateInventory &&
         hostReceivedClientAnimation && clientReceivedHostAnimation && secondClientReceivedClientAnimation)
         break;
 
@@ -435,6 +456,11 @@ if (!clientReceivedPrivateInventory || secondClientReceivedPrivateInventory)
     Console.Error.WriteLine("Private inventory snapshot was not delivered exclusively to its owner.");
     return 19;
 }
+if (!hostStoredClientPrivateInventory)
+{
+    Console.Error.WriteLine("Host did not receive and store the client's owner-only inventory snapshot.");
+    return 23;
+}
 
 if (!hostReceivedClientAnimation || !clientReceivedHostAnimation || !secondClientReceivedClientAnimation)
 {
@@ -481,5 +507,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, typed Animator parameter relay and late-join replay, private inventory snapshot isolation, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, typed Animator parameter relay and late-join replay, bidirectional owner-only inventory snapshots, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
 return 0;
