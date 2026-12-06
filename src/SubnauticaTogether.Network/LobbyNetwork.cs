@@ -259,7 +259,7 @@ public sealed class LobbyNetwork : IDisposable
             return;
         var writer = new NetDataWriter();
         writer.Put(PacketClientMapMarkers);
-        WriteWorldObjects(writer, markers, WorldObjectKind.Beacon);
+        WriteWorldObjects(writer, markers, null);
         foreach (NetPeer peer in _manager.ConnectedPeerList)
             peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
