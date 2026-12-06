@@ -2,6 +2,25 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using SubnauticaTogether.Network;
 
+var inventory = new PlayerInventorySnapshot(7, new[]
+{
+    new InventoryStack(0, "Titanium", 3),
+    new InventoryStack(4, "Copper", 1)
+});
+if (inventory.Sequence != 7 || inventory.Stacks.Count != 2 || inventory.Stacks[0].TechType != "Titanium" || inventory.Stacks[1].Slot != 4)
+{
+    Console.Error.WriteLine("Private inventory snapshot did not preserve player-local slots and stacks.");
+    return 15;
+}
+bool duplicateSlotRejected = false;
+try { _ = new PlayerInventorySnapshot(8, new[] { new InventoryStack(2, "Titanium", 1), new InventoryStack(2, "Copper", 1) }); }
+catch (ArgumentException) { duplicateSlotRejected = true; }
+if (!duplicateSlotRejected) { Console.Error.WriteLine("Private inventory accepted duplicate slot indices."); return 16; }
+bool invalidAmountRejected = false;
+try { _ = new InventoryStack(0, "Titanium", 0); }
+catch (ArgumentOutOfRangeException) { invalidAmountRejected = true; }
+if (!invalidAmountRejected) { Console.Error.WriteLine("Private inventory accepted an invalid stack amount."); return 17; }
+
 var worldTracker = new WorldEntityTracker();
 var worldSpawn = worldTracker.Observe(-42, ReplicatedEntityKind.Creature, "Reefback",
     10f, 20f, 30f, 45f);
