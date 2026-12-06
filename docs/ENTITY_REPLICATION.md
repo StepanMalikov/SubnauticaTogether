@@ -54,6 +54,7 @@ Implemented in the network assembly:
 - Host-side entity snapshot replay to late joiners
 - Network smoke-test coverage for spawn-state delivery, interaction requests and player velocity relay
 - Player pose packets now include estimated velocity; remote Animator receives `move_speed` and `move_speed_x/y/z` values
+- Incoming player pose packets reject NaN/infinite values, implausibly large world coordinates/angles, and speeds above 50 game units per second before relaying
 - Cloned remote body disables colliders, makes rigidbodies kinematic, and disables copied MonoBehaviours except Animator to avoid local-player scripts controlling the remote visual
 - Host removes a departed peer's avatar; clients clear session visuals and report loss of host connection
 
