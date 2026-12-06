@@ -266,6 +266,7 @@ client.WorldSnapshotReceived += snapshot =>
 {
     bool hostBeacon = false;
     bool clientCreature = false;
+    bool hostPickupMarker = false;
     foreach (WorldObjectSnapshot item in snapshot)
     {
         if (item.Kind == WorldObjectKind.Beacon && item.Label == "Test Beacon" &&
@@ -273,8 +274,10 @@ client.WorldSnapshotReceived += snapshot =>
             hostBeacon = true;
         if (item.Kind == WorldObjectKind.Creature && item.Label == "Reefback")
             clientCreature = true;
+        if (item.Kind == WorldObjectKind.Item && item.Label == "Titanium")
+            hostPickupMarker = true;
     }
-    if (hostBeacon && clientCreature)
+    if (hostBeacon && clientCreature && hostPickupMarker)
         clientReceivedWorldSnapshot = true;
 };
 
@@ -388,7 +391,8 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
     {
         host.BroadcastWorldSnapshot(new[]
         {
-            new WorldObjectSnapshot(-1, 42, WorldObjectKind.Beacon, "Test Beacon", 12.5f, 4f, -8f, 0f)
+            new WorldObjectSnapshot(-1, 42, WorldObjectKind.Beacon, "Test Beacon", 12.5f, 4f, -8f, 0f),
+            new WorldObjectSnapshot(-1, 43, WorldObjectKind.Item, "Titanium", 14f, 4f, -9f, 0f)
         });
         worldSnapshotSent = true;
     }
