@@ -24,7 +24,7 @@ public sealed class Plugin : BaseUnityPlugin
     private ConfigEntry<KeyboardShortcut> _toggleWindowKey = null!;
     private readonly Dictionary<int, RemoteAvatar> _remotePlayers = new Dictionary<int, RemoteAvatar>();
     private readonly List<HostAddressOption> _hostAddresses = new List<HostAddressOption>();
-    private string _address = "";
+    private string _friendAddress = "";
     private bool _addressListOpen;
     private int _selectedHostAddress;
     private string _roomCode = "";
@@ -119,13 +119,11 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (_hostAddresses.Count == 0)
         {
-            _address = "";
             _selectedHostAddress = 0;
             return;
         }
 
         _selectedHostAddress = Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1);
-        _address = _hostAddresses[_selectedHostAddress].Address;
     }
 
     private static Transform? FindLocalPlayerTransform()
@@ -255,31 +253,35 @@ public sealed class Plugin : BaseUnityPlugin
 
             foreach (HostAddressOption option in _hostAddresses)
             {
-                if (GUILayout.Button((_address == option.Address ? "> " : "") + option.Label, GUILayout.Height(25f)))
+                if (GUILayout.Button((_hostAddresses[_selectedHostAddress].Address == option.Address ? "> " : "") + option.Label, GUILayout.Height(25f)))
                 {
-                    _address = option.Address;
                     _selectedHostAddress = _hostAddresses.IndexOf(option);
                     _addressListOpen = false;
                 }
             }
         }
 
-        GUILayout.Label("Selected IP: " + (_address.Length == 0 ? "not available" : _address));
+        GUILayout.Label("Selected host IP: " + (_hostAddresses.Count == 0 ? "not available" : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address));
         GUILayout.Label("Choose [Radmin] for your Radmin VPN network.");
 
         if (GUILayout.Button("Create room on selected IP", GUILayout.Height(30f)))
         {
             ClearRemotePlayers();
             if (_hostAddresses.Count == 0) RefreshHostAddresses();
-            if (_address.Length == 0)
+            if (_hostAddresses.Count == 0)
                 _status = "No local IPv4 address found. Check your network adapter.";
-            else if (_network != null && _network.StartHost(_address))
-                _roomCode = _network.RoomCode;
+            else
+            {
+                string selectedIp = _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
+                _friendAddress = selectedIp;
+                if (_network != null && _network.StartHost(selectedIp))
+                    _roomCode = _network.RoomCode;
+            }
         }
 
         GUILayout.BeginHorizontal();
         GUILayout.Label("Friend IP:", GUILayout.Width(75f));
-        _address = GUILayout.TextField(_address);
+        _friendAddress = GUILayout.TextField(_friendAddress);
         GUILayout.EndHorizontal();
 
         GUILayout.BeginHorizontal();
@@ -290,7 +292,7 @@ public sealed class Plugin : BaseUnityPlugin
         if (GUILayout.Button("Join room", GUILayout.Height(30f)))
         {
             ClearRemotePlayers();
-            _network?.StartClient(_address.Trim(), _roomCode.Trim());
+            _network?.StartClient(_friendAddress.Trim(), _roomCode.Trim());
         }
 
         if (GUILayout.Button("Disconnect"))
