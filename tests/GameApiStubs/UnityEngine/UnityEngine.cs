@@ -77,6 +77,7 @@ namespace UnityEngine
     public static class GUILayout
     {
         public static void Label(string text) { }
+        public static void Label(string text,params GUILayoutOption[] options) { }
         public static void Space(float pixels) { }
         public static bool Button(string text,params GUILayoutOption[] options)=>false;
         public static GUILayoutOption Height(float value)=>new GUILayoutOption();
