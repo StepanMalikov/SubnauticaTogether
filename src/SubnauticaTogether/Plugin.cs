@@ -261,7 +261,7 @@ public sealed class Plugin : BaseUnityPlugin
             _remotePlayers[playerId] = avatar;
         }
         avatar.SetTarget(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f));
-        avatar.SetMotion(velocityX, velocityY, velocityZ);
+        avatar.SetMotion(velocityX, velocityY, velocityZ, yaw);
     }
 
 
@@ -510,16 +510,20 @@ public sealed class Plugin : BaseUnityPlugin
             _targetPosition = position; _targetRotation = rotation;
             if (!_hasTarget) { Transform.position = position; Transform.rotation = rotation; _hasTarget = true; }
         }
-        public void SetMotion(float velocityX, float velocityY, float velocityZ)
+        public void SetMotion(float velocityX, float velocityY, float velocityZ, float yaw)
         {
-            float speed = (float)Math.Sqrt(velocityX * velocityX + velocityY * velocityY + velocityZ * velocityZ);
+            // Animator movement axes are local to the avatar, not world-space.
+            double radians = yaw * (Math.PI / 180.0);
+            float localX = (float)(Math.Cos(radians) * velocityX - Math.Sin(radians) * velocityZ);
+            float localZ = (float)(Math.Sin(radians) * velocityX + Math.Cos(radians) * velocityZ);
+            float speed = (float)Math.Sqrt(localX * localX + velocityY * velocityY + localZ * localZ);
             foreach (Animator animator in _animators)
             {
                 if (animator == null) continue;
                 animator.SetFloat("move_speed", speed);
-                animator.SetFloat("move_speed_x", velocityX);
+                animator.SetFloat("move_speed_x", localX);
                 animator.SetFloat("move_speed_y", velocityY);
-                animator.SetFloat("move_speed_z", velocityZ);
+                animator.SetFloat("move_speed_z", localZ);
             }
         }
         public void Smooth(float deltaTime)
