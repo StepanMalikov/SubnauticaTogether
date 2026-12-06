@@ -262,7 +262,7 @@ public sealed class Plugin : BaseUnityPlugin
         if (_network == null || !_network.IsHost || _localPlayer == null) return;
 
         List<WorldObjectSnapshot> creatures =
-            ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f, out bool creatureScanSucceeded);
+            ScanWorldObjectsNearPlayers("Creature", WorldObjectKind.Creature, 128, 300f, out bool creatureScanSucceeded);
         // A failed reflection lookup is not an empty world. Never despawn tracked
         // entities merely because a game type could not be inspected this frame.
         if (!creatureScanSucceeded) return;
@@ -285,6 +285,63 @@ public sealed class Plugin : BaseUnityPlugin
         }
     }
 
+    private List<WorldObjectSnapshot> ScanWorldObjectsNearPlayers(string typeName,
+        WorldObjectKind kind, int limit, float maxDistance, out bool scanSucceeded)
+    {
+        scanSucceeded = false;
+        var result = new List<WorldObjectSnapshot>();
+        Type? targetType = FindGameType(typeName);
+        if (targetType == null) return result;
+
+        UnityEngine.Object[] found;
+        try
+        {
+            found = UnityEngine.Object.FindObjectsOfType(targetType);
+            scanSucceeded = true;
+        }
+        catch { return result; }
+
+        float maxDistanceSquared = maxDistance * maxDistance;
+        foreach (UnityEngine.Object item in found)
+        {
+            if (result.Count >= limit) break;
+            Component? component = item as Component;
+            if (component == null || component.transform == null) continue;
+            Vector3 position = component.transform.position;
+            if (!IsWithinAnyActivePlayerRange(position, maxDistanceSquared)) continue;
+
+            string label = kind == WorldObjectKind.Beacon ? component.gameObject.name : component.GetType().Name;
+            if (string.IsNullOrEmpty(label)) label = kind.ToString();
+            result.Add(new WorldObjectSnapshot(-1, item.GetInstanceID(), kind, label,
+                position.x, position.y, position.z, component.transform.eulerAngles.y));
+        }
+        return result;
+    }
+
+    private bool IsWithinAnyActivePlayerRange(Vector3 position, float maxDistanceSquared)
+    {
+        if (_localPlayer != null && IsWithinRange(position, _localPlayer.position, maxDistanceSquared))
+            return true;
+
+        foreach (KeyValuePair<int, Vector3> pair in _remotePlayerPositions)
+        {
+            if (!_remotePlayerPositionTimes.TryGetValue(pair.Key, out float sampleTime) ||
+                Time.unscaledTime - sampleTime > 2f)
+                continue;
+            if (IsWithinRange(position, pair.Value, maxDistanceSquared))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsWithinRange(Vector3 position, Vector3 origin, float maxDistanceSquared)
+    {
+        float dx = position.x - origin.x;
+        float dy = position.y - origin.y;
+        float dz = position.z - origin.z;
+        return dx * dx + dy * dy + dz * dz <= maxDistanceSquared;
+    }
+
     private bool ScanPickupables(ISet<int> seen)
     {
         Type? pickupableType = FindGameType("Pickupable");
@@ -295,7 +352,6 @@ public sealed class Plugin : BaseUnityPlugin
         catch { return false; }
 
         _hostPickupables.Clear();
-        Vector3 origin = _localPlayer != null ? _localPlayer.position : new Vector3(0f, 0f, 0f);
         const float maximumDistanceSquared = 300f * 300f;
         int scanned = 0;
         foreach (UnityEngine.Object item in found)
@@ -308,10 +364,7 @@ public sealed class Plugin : BaseUnityPlugin
                 continue;
 
             Vector3 position = pickupable.transform.position;
-            float dx = position.x - origin.x;
-            float dy = position.y - origin.y;
-            float dz = position.z - origin.z;
-            if (dx * dx + dy * dy + dz * dz > maximumDistanceSquared) continue;
+            if (!IsWithinAnyActivePlayerRange(position, maximumDistanceSquared)) continue;
 
             int instanceId = item.GetInstanceID();
             seen.Add(instanceId);
