@@ -195,6 +195,8 @@ public sealed class Plugin : BaseUnityPlugin
 
         GUILayout.Space(6f);
         GUILayout.Label("Status: " + _status);
+        if (GUILayout.Button("Hide window"))
+            _windowOpen = false;
         GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
     }
 
