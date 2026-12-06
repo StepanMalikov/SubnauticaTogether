@@ -1041,6 +1041,9 @@ public sealed class Plugin : BaseUnityPlugin
 
         _nativeNetworkButton = CreateNativeButton(playButton.gameObject, buttonsRoot,
             "ButtonSubnauticaTogether", "СЕТЕВАЯ ИГРА", OpenNativeRightPanel, false);
+        // The original left-side menu sometimes drops cloned Button.onClick
+        // events too, so route it through the same screen-rectangle fallback.
+        _nativeButtonFallbacks[_nativeNetworkButton] = OpenNativeRightPanel;
         SetSiblingIndex(_nativeNetworkButton.transform, 1);
 
         GameObject panel = UnityEngine.Object.Instantiate(savedGames.gameObject);
