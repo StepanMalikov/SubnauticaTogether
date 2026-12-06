@@ -65,6 +65,8 @@ namespace UnityEngine
         public int GetInteger(int id) => 0;
         public void SetBool(int id, bool value) { }
         public bool GetBool(int id) => false;
+        public void SetTrigger(int id) { }
+        public static int StringToHash(string value) => value == null ? 0 : value.GetHashCode();
     }
     public class Collider : Behaviour { }
     public class Rigidbody : Component { public bool isKinematic { get; set; } }
