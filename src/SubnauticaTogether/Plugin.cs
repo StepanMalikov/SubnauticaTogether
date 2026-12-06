@@ -2132,7 +2132,12 @@ public sealed class Plugin : BaseUnityPlugin
         if (state.Operation == ReplicatedEntityOperation.Despawn)
         {
             _replicatedWorldEntities.Remove(state.NetworkId);
-            _hostPickupables.Remove(state.NetworkId);
+            if (_hostPickupables.TryGetValue(state.NetworkId, out Component? authoritativePickup))
+            {
+                _hostPickupables.Remove(state.NetworkId);
+                if (_network?.IsHost == true && authoritativePickup != null)
+                    UnityEngine.Object.Destroy(authoritativePickup.gameObject);
+            }
             _pendingPickupableReplicaSpawns.Remove(state.NetworkId);
             bool pickupPending = _pendingLocalPickups.Values.Any(pending =>
                 pending.NetworkId == state.NetworkId);
