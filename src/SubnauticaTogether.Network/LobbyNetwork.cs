@@ -42,6 +42,7 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<int, float, float, float, float>? RemotePoseReceived;
     public event Action<int, float, float, float, float, float, float, float>? RemotePlayerMotionReceived;
     public event Action<int>? RemotePlayerLeft;
+    public event Action? ConnectionLost;
     public event Action<IReadOnlyList<WorldObjectSnapshot>>? WorldSnapshotReceived;
     public event Action<int, IReadOnlyList<WorldObjectSnapshot>>? ClientWorldSightingsReceived;
     public event Action<ReplicatedEntityState>? EntityStateReceived;
@@ -87,8 +88,14 @@ public sealed class LobbyNetwork : IDisposable
             SetStatus($"Player left: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
             {
+                RemotePlayerLeft?.Invoke(peer.Id);
                 BroadcastPlayerLeft(peer.Id);
                 BroadcastPlayerCount();
+            }
+            else
+            {
+                ConnectionLost?.Invoke();
+                SetStatus("Disconnected from host.");
             }
         };
 
