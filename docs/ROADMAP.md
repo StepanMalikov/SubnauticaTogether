@@ -16,7 +16,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 
 ## Milestone 0.3 - shared map and creature sightings
 - [x] Versioned-in-code packet types for beacon marker reports and world snapshots
-- [x] Client beacon markers are relayed through the host
+- [x] Client beacon and creature sightings are relayed through the host
 - [x] Host publishes nearby creature position sightings
 - [x] Shared local radar window for beacons and creature sightings
 - [ ] Verify Beacon and Creature reflection discovery against the target game build
