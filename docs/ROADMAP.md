@@ -22,7 +22,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Remove remote avatars on peer departure and clear visuals when host connection is lost
 - [x] Test disconnect notifications in host/client smoke test
 - [ ] Verify body clone hierarchy and visible model in a live two-client game
-- [ ] Synchronize one-shot trigger events, underwater/swim state, aiming and held-tool visuals
+- [ ] Synchronize underwater/swim state, aiming and held-tool visuals (one-shot Animator triggers are now relayed)
 
 ## Milestone 0.3 - shared map and creature sightings
 - [x] Versioned-in-code packet types for beacon marker reports and world snapshots
