@@ -37,6 +37,7 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<int, float, float, float, float>? RemotePoseReceived;
     public event Action<int>? RemotePlayerLeft;
     public event Action<IReadOnlyList<WorldObjectSnapshot>>? WorldSnapshotReceived;
+    public event Action<int, IReadOnlyList<WorldObjectSnapshot>>? ClientWorldSightingsReceived;
 
     public LobbyNetwork()
     {
@@ -139,6 +140,7 @@ public sealed class LobbyNetwork : IDisposable
                                     markers.RemoveAt(i--);
                             }
                             _remoteWorldSightings[peer.Id] = markers;
+                            ClientWorldSightingsReceived?.Invoke(peer.Id, markers);
                         }
                         break;
 
