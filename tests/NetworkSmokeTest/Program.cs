@@ -139,6 +139,7 @@ bool hostReceivedInteractionRequest = false;
 bool hostReceivedPickupRequest = false;
 bool clientReceivedPickupGrant = false;
 bool clientReceivedPickupDespawn = false;
+bool pickupCommitConfirmed = false;
 bool pickupEntitySpawned = false;
 bool pickupRequestSent = false;
 bool hostObservedPeerDeparture = false;
@@ -297,7 +298,18 @@ client.WorldPickupResultReceived += result =>
 {
     if (result.RequestId == 1 && result.NetworkId == 0x1122334455667788UL &&
         result.Accepted && result.TechTypeId == 123 && result.Amount == 1)
+    {
         clientReceivedPickupGrant = true;
+        // Simulate the native game accepting the item, then acknowledge phase two.
+        client.SendWorldPickupCommit(
+            new WorldPickupRequest(result.RequestId, result.NetworkId), true);
+    }
+};
+host.WorldPickupCommitted += (peerId, request, committed) =>
+{
+    if (peerId >= 0 && request.RequestId == 1 &&
+        request.NetworkId == 0x1122334455667788UL && committed)
+        pickupCommitConfirmed = true;
 };
 
 host.WorldPickupRequested += (peerId, request) =>
@@ -500,7 +512,7 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
     if (hostReceivedClientPose && hostReceivedClientMotion && clientReceivedHostPose &&
         clientReceivedHostMotion && clientReceivedWorldSnapshot && hostReceivedCreatureSighting &&
         clientReceivedReplicatedEntity && hostReceivedInteractionRequest &&
-        hostReceivedPickupRequest && clientReceivedPickupGrant && clientReceivedPickupDespawn &&
+        hostReceivedPickupRequest && clientReceivedPickupGrant && pickupCommitConfirmed && clientReceivedPickupDespawn &&
         secondClientConnected && clientReceivedPrivateInventory && !secondClientReceivedPrivateInventory &&
         !secondClientReceivedPickupGrant && secondClientReceivedPickupDespawn &&
         secondClientReceivedPickupRejected && hostStoredClientPrivateInventory &&
@@ -560,7 +572,7 @@ if (!hostReceivedInteractionRequest)
     return 7;
 }
 
-if (!hostReceivedPickupRequest || !clientReceivedPickupGrant || !clientReceivedPickupDespawn ||
+if (!hostReceivedPickupRequest || !clientReceivedPickupGrant || !pickupCommitConfirmed || !clientReceivedPickupDespawn ||
     secondClientReceivedPickupGrant || !secondClientReceivedPickupDespawn)
 {
     Console.Error.WriteLine("Owner-only host-validated pickup grant or shared world despawn failed.");
@@ -658,5 +670,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, Animator parameter and trigger relay, owner-only inventory snapshots and capacity checks, shared item despawn, owner-only pickup grant, duplicate-pickup rejection, and disconnect cleanup.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, Animator parameter and trigger relay, owner-only inventory snapshots and capacity checks, two-phase owner-authorized pickup commit, shared item despawn, duplicate-pickup rejection, and disconnect cleanup.");
 return 0;
