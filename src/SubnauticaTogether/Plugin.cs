@@ -988,12 +988,14 @@ public sealed class Plugin : BaseUnityPlugin
         }
         if (result.TechTypeId != pending.TechTypeId || result.Amount != 1)
         {
+            ForgetApprovedPickupReplica(pending, true);
             _status = "Сервер вернул несовпадающий предмет";
             return;
         }
 
         if (pending.Pickupable == null || pending.Pickupable.gameObject == null)
         {
+            ForgetApprovedPickupReplica(pending, false);
             _status = "Предмет исчез до подтверждения сервера";
             return;
         }
@@ -1007,18 +1009,30 @@ public sealed class Plugin : BaseUnityPlugin
                     method.GetParameters().Length == pending.Arguments.Length);
             if (onHandClick == null)
             {
+                ForgetApprovedPickupReplica(pending, true);
                 _status = "Не удалось вызвать штатный подбор предмета";
                 return;
             }
 
             _executingApprovedPickup = true;
             onHandClick.Invoke(pending.Pickupable, pending.Arguments);
-            _replicatedPickupables.Remove(pending.NetworkId);
-            _spawnedPickupableReplicas.Remove(pending.NetworkId);
+            bool attached = false;
+            try { attached = Convert.ToBoolean(GetMember(pending.Pickupable, "attached")); }
+            catch { }
+
+            if (pending.Pickupable != null && pending.Pickupable.gameObject != null && !attached)
+            {
+                ForgetApprovedPickupReplica(pending, true);
+                _status = "Сервер удалил предмет, но игра не добавила его в инвентарь";
+                return;
+            }
+
+            ForgetApprovedPickupReplica(pending, false);
             _status = "Предмет подобран";
         }
         catch (Exception exception)
         {
+            ForgetApprovedPickupReplica(pending, true);
             _status = "Ошибка штатного подбора: " + exception.GetBaseException().Message;
             Log.LogWarning(_status);
         }
@@ -1026,6 +1040,15 @@ public sealed class Plugin : BaseUnityPlugin
         {
             _executingApprovedPickup = false;
         }
+    }
+
+    private void ForgetApprovedPickupReplica(PendingPickup pending, bool destroyObject)
+    {
+        _replicatedPickupables.Remove(pending.NetworkId);
+        _spawnedPickupableReplicas.Remove(pending.NetworkId);
+        if (destroyObject && pending.Pickupable != null &&
+            pending.Pickupable.gameObject != null)
+            UnityEngine.Object.Destroy(pending.Pickupable.gameObject);
     }
 
     private static bool TryReadPickupable(Component pickupable, out string techName,
