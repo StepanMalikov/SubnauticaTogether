@@ -118,6 +118,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void Update()
     {
         _network?.PollEvents();
+        ProcessPendingPickupTimeouts();
         ProcessNativeButtonFallbackClicks();
         ProcessInventorySnapshotSync();
         RefreshNativeMenuStatus();
@@ -807,6 +808,12 @@ public sealed class Plugin : BaseUnityPlugin
             return false;
         }
 
+        if (_pendingLocalPickups.Values.Any(pending => pending.NetworkId == match.NetworkId))
+        {
+            _status = "Подбор этого предмета уже ожидает подтверждения сервера";
+            return false;
+        }
+
         if (_nextPickupRequestId == ulong.MaxValue) _nextPickupRequestId = 0;
         ulong requestId = ++_nextPickupRequestId;
         if (requestId == 0) requestId = ++_nextPickupRequestId;
@@ -886,6 +893,21 @@ public sealed class Plugin : BaseUnityPlugin
             UnityEngine.Object.Destroy(component.gameObject);
             _status = "Игрок подобрал: " + techName;
         }
+    }
+
+    private void ProcessPendingPickupTimeouts()
+    {
+        if (_pendingLocalPickups.Count == 0) return;
+        const float requestTimeout = 12f;
+        List<ulong> expired = new List<ulong>();
+        foreach (KeyValuePair<ulong, PendingPickup> pair in _pendingLocalPickups)
+            if (Time.unscaledTime - pair.Value.CreatedAt >= requestTimeout)
+                expired.Add(pair.Key);
+
+        foreach (ulong requestId in expired)
+            _pendingLocalPickups.Remove(requestId);
+        if (expired.Count > 0)
+            _status = "Сервер не подтвердил подбор; нажми на предмет ещё раз";
     }
 
     private void OnWorldPickupResultReceived(WorldPickupResult result)
@@ -2481,6 +2503,7 @@ public sealed class Plugin : BaseUnityPlugin
         public object[] Arguments { get; }
         public int TechTypeId { get; }
         public ulong NetworkId { get; }
+        public float CreatedAt { get; }
 
         public PendingPickup(Component pickupable, object[] arguments, int techTypeId, ulong networkId)
         {
@@ -2488,6 +2511,7 @@ public sealed class Plugin : BaseUnityPlugin
             Arguments = arguments == null ? Array.Empty<object>() : (object[])arguments.Clone();
             TechTypeId = techTypeId;
             NetworkId = networkId;
+            CreatedAt = Time.unscaledTime;
         }
     }
 
