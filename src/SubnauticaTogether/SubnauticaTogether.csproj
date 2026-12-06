@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="LiteNetLib" Version="1.3.1" />
+    <ProjectReference Include="..\SubnauticaTogether.Network\SubnauticaTogether.Network.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -40,7 +40,7 @@
   </Target>
 
   <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(GameDir)' != '' and Exists('$(BepInExDir)\plugins')">
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(BepInExDir)\plugins\SubnauticaTogether" />
-    <Copy SourceFiles="$(TargetDir)LiteNetLib.dll" DestinationFolder="$(BepInExDir)\plugins\SubnauticaTogether" Condition="Exists('$(TargetDir)LiteNetLib.dll')" />
+    <MakeDir Directories="$(BepInExDir)\plugins\SubnauticaTogether" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)SubnauticaTogether.Network.dll;$(TargetDir)LiteNetLib.dll" DestinationFolder="$(BepInExDir)\plugins\SubnauticaTogether" />
   </Target>
 </Project>
