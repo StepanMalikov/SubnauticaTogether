@@ -17,38 +17,41 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.stepan.subnauticatogether";
     public const string PluginName = "Subnautica Together";
-    public const string PluginVersion = "0.2.0";
+    public const string PluginVersion = "0.3.0";
 
     internal static ManualLogSource Log = null!;
     private LobbyNetwork? _network;
     private ConfigEntry<KeyboardShortcut> _toggleWindowKey = null!;
     private readonly Dictionary<int, RemoteAvatar> _remotePlayers = new Dictionary<int, RemoteAvatar>();
+    private readonly Dictionary<string, RemoteWorldMarker> _remoteWorldMarkers = new Dictionary<string, RemoteWorldMarker>();
     private readonly List<HostAddressOption> _hostAddresses = new List<HostAddressOption>();
+    private readonly List<WorldObjectSnapshot> _latestWorldSnapshot = new List<WorldObjectSnapshot>();
     private string _friendAddress = "";
     private bool _addressListOpen;
     private int _selectedHostAddress;
     private string _roomCode = "";
     private string _status = "Not connected";
     private bool _windowOpen;
+    private bool _worldMapOpen;
     private int _menuPage;
     private bool _guiLogged;
     private Rect _windowRect = new Rect(20f, 70f, 410f, 470f);
+    private Rect _worldMapRect = new Rect(20f, 70f, 390f, 390f);
     private Transform? _localPlayer;
     private float _nextPlayerLookup;
     private float _nextPoseSend;
+    private float _nextWorldSync;
+    private float _nextMapMarkerSend;
 
     private void Awake()
     {
         Log = Logger;
         _toggleWindowKey = Config.Bind("General", "ToggleWindowKey", new KeyboardShortcut(KeyCode.F6), "Keyboard shortcut for showing or hiding the multiplayer window.");
         _network = new LobbyNetwork();
-        _network.StatusChanged += message =>
-        {
-            _status = message;
-            Log.LogInfo(message);
-        };
+        _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
         _network.RemotePoseReceived += OnRemotePose;
         _network.RemotePlayerLeft += RemoveRemotePlayer;
+        _network.WorldSnapshotReceived += OnWorldSnapshot;
         RefreshHostAddresses();
         Log.LogInfo($"{PluginName} {PluginVersion} loaded. Unity {Application.unityVersion}; game {Application.version}.");
     }
@@ -70,10 +73,113 @@ public sealed class Plugin : BaseUnityPlugin
             _nextPoseSend = Time.unscaledTime + 0.1f;
         }
 
+        if (_network != null && _localPlayer != null && Time.unscaledTime >= _nextMapMarkerSend)
+        {
+            if (!_network.IsHost)
+                _network.SendClientMapMarkers(ScanWorldObjects("Beacon", WorldObjectKind.Beacon, 96, 500f));
+            _nextMapMarkerSend = Time.unscaledTime + 5f;
+        }
+
+        if (_network != null && _network.IsHost && _localPlayer != null && Time.unscaledTime >= _nextWorldSync)
+        {
+            List<WorldObjectSnapshot> objects = ScanWorldObjects("Beacon", WorldObjectKind.Beacon, 96, 500f);
+            List<WorldObjectSnapshot> creatures = ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f);
+            objects.AddRange(creatures);
+            _network.BroadcastWorldSnapshot(objects);
+            _nextWorldSync = Time.unscaledTime + 2f;
+        }
+
         foreach (RemoteAvatar avatar in _remotePlayers.Values)
             avatar.Smooth(Time.deltaTime);
+        foreach (RemoteWorldMarker marker in _remoteWorldMarkers.Values)
+            marker.Smooth(Time.deltaTime);
     }
 
+    private static List<WorldObjectSnapshot> ScanWorldObjects(string typeName, WorldObjectKind kind, int limit, float maxDistance)
+    {
+        var result = new List<WorldObjectSnapshot>();
+        Type? targetType = FindGameType(typeName);
+        if (targetType == null) return result;
+
+        UnityEngine.Object[] found;
+        try { found = UnityEngine.Object.FindObjectsOfType(targetType); }
+        catch { return result; }
+
+        Transform? player = FindLocalPlayerTransform();
+        Vector3 origin = player != null ? player.position : new Vector3(0f, 0f, 0f);
+        float maxDistanceSquared = maxDistance * maxDistance;
+
+        foreach (UnityEngine.Object item in found)
+        {
+            if (result.Count >= limit) break;
+            Component? component = item as Component;
+            if (component == null || component.transform == null) continue;
+            Vector3 position = component.transform.position;
+            float dx = position.x - origin.x;
+            float dy = position.y - origin.y;
+            float dz = position.z - origin.z;
+            if ((dx * dx) + (dy * dy) + (dz * dz) > maxDistanceSquared) continue;
+
+            string label = kind == WorldObjectKind.Beacon ? component.gameObject.name : component.GetType().Name;
+            if (string.IsNullOrEmpty(label)) label = kind.ToString();
+            result.Add(new WorldObjectSnapshot(-1, item.GetInstanceID(), kind, label,
+                position.x, position.y, position.z, component.transform.eulerAngles.y));
+        }
+        return result;
+    }
+
+    private static Type? FindGameType(string typeName)
+    {
+        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            Type? type = assembly.GetType(typeName, false);
+            if (type != null) return type;
+        }
+        return null;
+    }
+
+    private void OnWorldSnapshot(IReadOnlyList<WorldObjectSnapshot> snapshot)
+    {
+        _latestWorldSnapshot.Clear();
+        var seen = new HashSet<string>();
+        foreach (WorldObjectSnapshot item in snapshot)
+        {
+            string key = item.OwnerId + ":" + item.ObjectId;
+            seen.Add(key);
+            _latestWorldSnapshot.Add(item);
+
+            if (!_remoteWorldMarkers.TryGetValue(key, out RemoteWorldMarker? marker))
+            {
+                PrimitiveType primitive = item.Kind == WorldObjectKind.Beacon ? PrimitiveType.Sphere : PrimitiveType.Capsule;
+                GameObject visual = GameObject.CreatePrimitive(primitive);
+                visual.name = "SubnauticaTogether_" + item.Kind + "_" + key;
+                visual.transform.localScale = item.Kind == WorldObjectKind.Beacon
+                    ? new Vector3(0.35f, 0.35f, 0.35f)
+                    : new Vector3(0.45f, 0.65f, 0.45f);
+                Collider? collider = visual.GetComponent<Collider>();
+                if (collider != null) collider.enabled = false;
+                Renderer? renderer = visual.GetComponent<Renderer>();
+                if (renderer != null)
+                    renderer.material.color = item.Kind == WorldObjectKind.Beacon
+                        ? new Color(0.1f, 0.75f, 1f)
+                        : new Color(1f, 0.25f, 0.18f);
+                marker = new RemoteWorldMarker(visual.transform);
+                _remoteWorldMarkers[key] = marker;
+            }
+
+            marker.SetTarget(new Vector3(item.X, item.Y, item.Z), Quaternion.Euler(0f, item.Yaw, 0f));
+        }
+
+        var stale = new List<string>();
+        foreach (string key in _remoteWorldMarkers.Keys)
+            if (!seen.Contains(key)) stale.Add(key);
+        foreach (string key in stale)
+        {
+            RemoteWorldMarker marker = _remoteWorldMarkers[key];
+            if (marker.Transform != null) Destroy(marker.Transform.gameObject);
+            _remoteWorldMarkers.Remove(key);
+        }
+    }
 
     private void RefreshHostAddresses()
     {
@@ -83,16 +189,12 @@ public sealed class Plugin : BaseUnityPlugin
             foreach (NetworkInterface networkInterface in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (networkInterface.OperationalStatus != OperationalStatus.Up ||
-                    networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                    continue;
-
+                    networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
                 foreach (UnicastIPAddressInformation unicast in networkInterface.GetIPProperties().UnicastAddresses)
                 {
                     IPAddress ip = unicast.Address;
                     if (ip.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ip) ||
-                        ip.ToString().StartsWith("169.254.", StringComparison.Ordinal))
-                        continue;
-
+                        ip.ToString().StartsWith("169.254.", StringComparison.Ordinal)) continue;
                     string adapter = networkInterface.Name + " " + networkInterface.Description;
                     bool isRadmin = adapter.IndexOf("Radmin", StringComparison.OrdinalIgnoreCase) >= 0;
                     string label = (isRadmin ? "[Radmin] " : "") + networkInterface.Name + " - " + ip;
@@ -100,47 +202,24 @@ public sealed class Plugin : BaseUnityPlugin
                 }
             }
         }
-        catch (Exception exception)
-        {
-            Log.LogWarning("Could not enumerate network adapters: " + exception.Message);
-        }
+        catch (Exception exception) { Log.LogWarning("Could not enumerate network adapters: " + exception.Message); }
 
         _hostAddresses.Sort((a, b) =>
         {
             if (a.IsRadmin != b.IsRadmin) return a.IsRadmin ? -1 : 1;
             return string.Compare(a.Label, b.Label, StringComparison.OrdinalIgnoreCase);
         });
-
-        if (_hostAddresses.Count == 0)
-        {
-            _selectedHostAddress = 0;
-            return;
-        }
-
+        if (_hostAddresses.Count == 0) { _selectedHostAddress = 0; return; }
         _selectedHostAddress = Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1);
     }
 
     private static Transform? FindLocalPlayerTransform()
     {
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
-        Type? playerType = Type.GetType("Player, Assembly-CSharp");
-
-        if (playerType == null)
-        {
-            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                playerType = assembly.GetType("Player", false);
-                if (playerType != null)
-                    break;
-            }
-        }
-
-        if (playerType == null)
-            return null;
-
+        Type? playerType = FindGameType("Player");
+        if (playerType == null) return null;
         object? player = playerType.GetProperty("main", flags)?.GetValue(null, null)
             ?? playerType.GetField("main", flags)?.GetValue(null);
-
         return (player as Component)?.transform;
     }
 
@@ -151,21 +230,14 @@ public sealed class Plugin : BaseUnityPlugin
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             body.name = $"SubnauticaTogether_RemotePlayer_{playerId}";
             body.transform.localScale = new Vector3(0.65f, 0.9f, 0.65f);
-
             Collider? collider = body.GetComponent<Collider>();
-            if (collider != null)
-                collider.enabled = false;
-
+            if (collider != null) collider.enabled = false;
             Renderer? renderer = body.GetComponent<Renderer>();
             if (renderer != null)
-                renderer.material.color = playerId == -1
-                    ? new Color(0.2f, 0.75f, 1f)
-                    : new Color(1f, 0.65f, 0.2f);
-
+                renderer.material.color = playerId == -1 ? new Color(0.2f, 0.75f, 1f) : new Color(1f, 0.65f, 0.2f);
             avatar = new RemoteAvatar(body.transform);
             _remotePlayers[playerId] = avatar;
         }
-
         avatar.SetTarget(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f));
     }
 
@@ -173,8 +245,7 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
         {
-            if (avatar.Transform != null)
-                Destroy(avatar.Transform.gameObject);
+            if (avatar.Transform != null) Destroy(avatar.Transform.gameObject);
             _remotePlayers.Remove(playerId);
         }
     }
@@ -182,12 +253,17 @@ public sealed class Plugin : BaseUnityPlugin
     private void ClearRemotePlayers()
     {
         foreach (RemoteAvatar avatar in _remotePlayers.Values)
-        {
-            if (avatar.Transform != null)
-                Destroy(avatar.Transform.gameObject);
-        }
-
+            if (avatar.Transform != null) Destroy(avatar.Transform.gameObject);
         _remotePlayers.Clear();
+        ClearWorldMarkers();
+    }
+
+    private void ClearWorldMarkers()
+    {
+        foreach (RemoteWorldMarker marker in _remoteWorldMarkers.Values)
+            if (marker.Transform != null) Destroy(marker.Transform.gameObject);
+        _remoteWorldMarkers.Clear();
+        _latestWorldSnapshot.Clear();
     }
 
     private void OnGUI()
@@ -196,7 +272,6 @@ public sealed class Plugin : BaseUnityPlugin
         Color previousColor = GUI.color;
         Color previousBackground = GUI.backgroundColor;
         Color previousContent = GUI.contentColor;
-
         GUI.depth = -10000;
         GUI.color = Color.white;
         GUI.backgroundColor = new Color(0.035f, 0.12f, 0.17f, 0.97f);
@@ -208,27 +283,16 @@ public sealed class Plugin : BaseUnityPlugin
             Log.LogInfo($"Subnautica Together menu UI is running. Screen: {Screen.width}x{Screen.height}.");
         }
 
-        // In the main menu there is no Player.main yet. Place our entry point
-        // in the central menu column, immediately above the standard Play area.
         bool mainMenu = _localPlayer == null;
         if (mainMenu)
         {
-            Rect networkButton = new Rect(
-                (Screen.width - 270f) * 0.5f,
-                Screen.height * 0.615f,
-                270f,
-                42f);
-            if (GUI.Button(networkButton, "СЕТЕВАЯ ИГРА"))
-            {
-                _menuPage = 0;
-                _windowOpen = true;
-            }
+            Rect networkButton = new Rect((Screen.width - 270f) * 0.5f, Screen.height * 0.615f, 270f, 42f);
+            if (GUI.Button(networkButton, "СЕТЕВАЯ ИГРА")) { _menuPage = 0; _windowOpen = true; }
         }
         else if (_toggleWindowKey.Value.IsDown())
         {
             _windowOpen = !_windowOpen;
-            if (_windowOpen)
-                _menuPage = 0;
+            if (_windowOpen) _menuPage = 0;
         }
 
         if (_windowOpen)
@@ -238,10 +302,39 @@ public sealed class Plugin : BaseUnityPlugin
             _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "SUBNAUTICA TOGETHER");
         }
 
+        if (_worldMapOpen && _localPlayer != null)
+            _worldMapRect = GUI.Window(781205, _worldMapRect, DrawWorldMap, "ОБЩАЯ КАРТА · РАДИУС 500 М");
+
         GUI.depth = previousDepth;
         GUI.color = previousColor;
         GUI.backgroundColor = previousBackground;
         GUI.contentColor = previousContent;
+    }
+
+    private void DrawWorldMap(int windowId)
+    {
+        Rect map = new Rect(22f, 42f, 330f, 285f);
+        GUI.Box(map, "");
+        float centerX = map.x + map.width * 0.5f;
+        float centerY = map.y + map.height * 0.5f;
+        GUI.Box(new Rect(centerX - 5f, centerY - 5f, 10f, 10f), "Я");
+        if (_localPlayer != null)
+        {
+            Vector3 origin = _localPlayer.position;
+            foreach (WorldObjectSnapshot item in _latestWorldSnapshot)
+            {
+                float dx = item.X - origin.x;
+                float dz = item.Z - origin.z;
+                float px = centerX + (dx / 1000f) * map.width;
+                float py = centerY + (dz / 1000f) * map.height;
+                if (px < map.x || px > map.x + map.width - 12f || py < map.y || py > map.y + map.height - 12f)
+                    continue;
+                GUI.Box(new Rect(px - 5f, py - 5f, 12f, 12f), item.Kind == WorldObjectKind.Beacon ? "М" : "С");
+            }
+        }
+        GUI.Label(new Rect(22f, 335f, 330f, 24f), "Я · игрок   М · маяк   С · существо");
+        GUI.Label(new Rect(22f, 357f, 330f, 22f), "Метки обновляются автоматически");
+        GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
     }
 
     private void DrawWindow(int windowId)
@@ -254,63 +347,43 @@ public sealed class Plugin : BaseUnityPlugin
         {
             GUILayout.Label("Выбери, что хочешь сделать:");
             GUILayout.Space(8f);
-            if (GUILayout.Button("СОЗДАТЬ СЕРВЕР", GUILayout.Height(42f)))
-            {
-                RefreshHostAddresses();
-                _menuPage = 1;
-            }
-            if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ К ИГРЕ", GUILayout.Height(42f)))
-                _menuPage = 2;
+            if (GUILayout.Button("СОЗДАТЬ СЕРВЕР", GUILayout.Height(42f))) { RefreshHostAddresses(); _menuPage = 1; }
+            if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ К ИГРЕ", GUILayout.Height(42f))) _menuPage = 2;
+            if (_localPlayer != null && GUILayout.Button("ОБЩАЯ КАРТА", GUILayout.Height(36f))) _worldMapOpen = !_worldMapOpen;
         }
         else if (_menuPage == 1)
         {
             GUILayout.Label("СОЗДАНИЕ СЕРВЕРА");
             GUILayout.Label("Выбери сетевой адаптер, через который друг подключится:");
-            string selectedLabel = _hostAddresses.Count == 0
-                ? "Нет активных IPv4-адресов"
-                : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Label;
-
-            if (GUILayout.Button("СЕТЬ: " + selectedLabel, GUILayout.Height(32f)))
-                _addressListOpen = !_addressListOpen;
-
+            string selectedLabel = _hostAddresses.Count == 0 ? "Нет активных IPv4-адресов" :
+                _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Label;
+            if (GUILayout.Button("СЕТЬ: " + selectedLabel, GUILayout.Height(32f))) _addressListOpen = !_addressListOpen;
             if (_addressListOpen)
             {
-                if (GUILayout.Button("Обновить список адресов"))
-                    RefreshHostAddresses();
-
+                if (GUILayout.Button("Обновить список адресов")) RefreshHostAddresses();
                 foreach (HostAddressOption option in _hostAddresses)
                 {
                     bool selected = _hostAddresses.Count > 0 &&
                         _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address == option.Address;
                     if (GUILayout.Button((selected ? "✓ " : "") + option.Label, GUILayout.Height(27f)))
-                    {
-                        _selectedHostAddress = _hostAddresses.IndexOf(option);
-                        _addressListOpen = false;
-                    }
+                    { _selectedHostAddress = _hostAddresses.IndexOf(option); _addressListOpen = false; }
                 }
             }
-
-            GUILayout.Label("Твой IP: " + (_hostAddresses.Count == 0
-                ? "не найден"
-                : _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address));
+            GUILayout.Label("Твой IP: " + (_hostAddresses.Count == 0 ? "не найден" :
+                _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address));
             GUILayout.Label("Для игры через Radmin выбирай адрес [Radmin].");
             if (GUILayout.Button("ЗАПУСТИТЬ СЕРВЕР", GUILayout.Height(40f)))
             {
                 ClearRemotePlayers();
-                if (_hostAddresses.Count == 0)
-                    RefreshHostAddresses();
-
-                if (_hostAddresses.Count == 0)
-                    _status = "Не найден активный IPv4-адрес.";
+                if (_hostAddresses.Count == 0) RefreshHostAddresses();
+                if (_hostAddresses.Count == 0) _status = "Не найден активный IPv4-адрес.";
                 else
                 {
                     string selectedIp = _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
                     _friendAddress = selectedIp;
-                    if (_network != null && _network.StartHost(selectedIp))
-                        _roomCode = _network.RoomCode;
+                    if (_network != null && _network.StartHost(selectedIp)) _roomCode = _network.RoomCode;
                 }
             }
-
             if (!string.IsNullOrEmpty(_roomCode))
             {
                 GUILayout.Space(6f);
@@ -319,7 +392,7 @@ public sealed class Plugin : BaseUnityPlugin
                 GUILayout.Label("Отправь другу IP и код комнаты.");
             }
             GUILayout.Space(8f);
-            GUILayout.Label("Важно: сейчас сервер создаёт сетевую комнату. Общий мир и постоянное сохранение ещё разрабатываются.");
+            GUILayout.Label("Хост передаёт маяки и координаты существ.");
         }
         else if (_menuPage == 2)
         {
@@ -329,12 +402,8 @@ public sealed class Plugin : BaseUnityPlugin
             GUILayout.Space(5f);
             GUILayout.Label("Код комнаты:");
             _roomCode = GUILayout.TextField(_roomCode);
-
             if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ", GUILayout.Height(40f)))
-            {
-                ClearRemotePlayers();
-                _network?.StartClient(_friendAddress.Trim(), _roomCode.Trim());
-            }
+            { ClearRemotePlayers(); _network?.StartClient(_friendAddress.Trim(), _roomCode.Trim()); }
         }
 
         GUILayout.Space(10f);
@@ -343,23 +412,12 @@ public sealed class Plugin : BaseUnityPlugin
             _status.StartsWith("Connected", StringComparison.Ordinal)))
         {
             if (GUILayout.Button("ОТКЛЮЧИТЬСЯ"))
-            {
-                _network.Stop();
-                ClearRemotePlayers();
-                _roomCode = "";
-            }
+            { _network.Stop(); ClearRemotePlayers(); _roomCode = ""; }
         }
-
         GUILayout.BeginHorizontal();
-        if (_menuPage != 0 && GUILayout.Button("НАЗАД", GUILayout.Height(30f)))
-        {
-            _menuPage = 0;
-            _addressListOpen = false;
-        }
-        if (GUILayout.Button("ЗАКРЫТЬ", GUILayout.Height(30f)))
-            _windowOpen = false;
+        if (_menuPage != 0 && GUILayout.Button("НАЗАД", GUILayout.Height(30f))) { _menuPage = 0; _addressListOpen = false; }
+        if (GUILayout.Button("ЗАКРЫТЬ", GUILayout.Height(30f))) _windowOpen = false;
         GUILayout.EndHorizontal();
-
         GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
     }
 
@@ -374,13 +432,8 @@ public sealed class Plugin : BaseUnityPlugin
         public string Label { get; }
         public string Address { get; }
         public bool IsRadmin { get; }
-
         public HostAddressOption(string label, string address, bool isRadmin)
-        {
-            Label = label;
-            Address = address;
-            IsRadmin = isRadmin;
-        }
+        { Label = label; Address = address; IsRadmin = isRadmin; }
     }
 
     private sealed class RemoteAvatar
@@ -389,31 +442,37 @@ public sealed class Plugin : BaseUnityPlugin
         private Vector3 _targetPosition;
         private Quaternion _targetRotation;
         private bool _hasTarget;
-
-        public RemoteAvatar(Transform transform)
-        {
-            Transform = transform;
-        }
-
+        public RemoteAvatar(Transform transform) { Transform = transform; }
         public void SetTarget(Vector3 position, Quaternion rotation)
         {
-            _targetPosition = position;
-            _targetRotation = rotation;
-
-            if (!_hasTarget)
-            {
-                Transform.position = position;
-                Transform.rotation = rotation;
-                _hasTarget = true;
-            }
+            _targetPosition = position; _targetRotation = rotation;
+            if (!_hasTarget) { Transform.position = position; Transform.rotation = rotation; _hasTarget = true; }
         }
-
         public void Smooth(float deltaTime)
         {
-            if (!_hasTarget || Transform == null)
-                return;
-
+            if (!_hasTarget || Transform == null) return;
             float blend = Mathf.Clamp01(deltaTime * 12f);
+            Transform.position = Vector3.Lerp(Transform.position, _targetPosition, blend);
+            Transform.rotation = Quaternion.Slerp(Transform.rotation, _targetRotation, blend);
+        }
+    }
+
+    private sealed class RemoteWorldMarker
+    {
+        public Transform Transform { get; }
+        private Vector3 _targetPosition;
+        private Quaternion _targetRotation;
+        private bool _hasTarget;
+        public RemoteWorldMarker(Transform transform) { Transform = transform; }
+        public void SetTarget(Vector3 position, Quaternion rotation)
+        {
+            _targetPosition = position; _targetRotation = rotation;
+            if (!_hasTarget) { Transform.position = position; Transform.rotation = rotation; _hasTarget = true; }
+        }
+        public void Smooth(float deltaTime)
+        {
+            if (!_hasTarget || Transform == null) return;
+            float blend = Mathf.Clamp01(deltaTime * 8f);
             Transform.position = Vector3.Lerp(Transform.position, _targetPosition, blend);
             Transform.rotation = Quaternion.Slerp(Transform.rotation, _targetRotation, blend);
         }
