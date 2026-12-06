@@ -50,7 +50,12 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Host-side nearby creature identity and lifecycle tracker (loaded host-side objects only)
 - [x] Add bounded private per-peer inventory snapshot transport and inventory-action intent packets
 - [x] Add host-validated world-item pickup request/result transport with owner-only grant delivery
-- [ ] Hook inventory actions and pickup grants into Subnautica Inventory / ItemsContainer / Pickupable APIs
+- [x] Discover the target build's Pickupable.OnHandClick, GetTechName, GetTechType and AllowedToPickUp API from its runtime diagnostic log
+- [x] Host scans real Pickupable components and assigns stable network IDs by host-side Unity instance identity
+- [x] Clients intercept world-item clicks, ask the host to validate item identity and a 5 m range, then invoke the native pickup handler only after approval
+- [x] Host removes the approved world item and broadcasts its despawn; item markers are included in the shared map
+- [ ] Verify approved pickup, inventory-full rejection and duplicate-click races in a live two-client game
+- [ ] Hook inventory actions and private inventory snapshots into Subnautica Inventory / ItemsContainer APIs
 - [ ] Synchronize equipment, quick slots, containers, item drop/use/move and stack rules
 - [ ] Persist private inventory snapshots against stable player identities across disconnects/restarts
 - [ ] Shared construction and base modules
