@@ -2,7 +2,7 @@
 
 An independent multiplayer mod prototype for the original Subnautica. The target is **up to 3 players total** (one host and two clients).
 
-## Current status: 0.1.6 - selectable host network interface
+## Current status: 0.2.0 - main-menu multiplayer entry and lobby interface
 
 The current prototype includes:
 - BepInEx plugin with an in-game lobby panel.
