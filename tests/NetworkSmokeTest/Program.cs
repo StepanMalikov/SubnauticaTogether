@@ -30,7 +30,7 @@ client.RemotePoseReceived += (id, x, y, z, yaw) =>
         clientReceivedHostPose = true;
 };
 
-host.StartHost();
+host.StartHost("127.0.0.1");
 if (string.IsNullOrWhiteSpace(host.RoomCode))
 {
     Console.Error.WriteLine("Host did not generate a room code.");
