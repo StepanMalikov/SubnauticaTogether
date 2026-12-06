@@ -431,6 +431,13 @@ public sealed class Plugin : BaseUnityPlugin
             CreateRightSideLabel(textTemplate, panel.transform, "ST_NetworkStatus", _status,
                 new Vector3(-200f, -5f, 0f));
 
+        // SavedGames can carry a disabled CanvasGroup/raycast state. Restore
+        // interaction on the cloned panel and every newly created control.
+        EnableNativeUiInteraction(panel);
+        EnableNativeUiInteraction(_nativeNetworkButton);
+        foreach (Transform child in panel.transform)
+            EnableNativeUiInteraction(child.gameObject);
+
         Component? group = GetComponentByType(panel, FindGameType("MainMenuGroup"));
         object? groups = GetMember(rightSide, "groups");
         if (group == null || !(groups is System.Collections.IList groupList))
@@ -504,11 +511,56 @@ public sealed class Plugin : BaseUnityPlugin
         // SavedGames/NewGame row nested under a ScrollRect viewport.
         // Keep it active and bind the Button component on its root object.
         BindNativeButton(button, callback);
+        EnableNativeUiInteraction(button);
         button.SetActive(true);
         Log.LogInfo("Created native multiplayer control " + name +
             "; click target=" + button.name +
             "; callback=" + callback.Method.Name);
         return button;
+    }
+
+    private static void EnableNativeUiInteraction(GameObject root)
+    {
+        if (root == null) return;
+        try
+        {
+            Type? canvasGroupType = FindGameType("UnityEngine.CanvasGroup");
+            if (canvasGroupType != null)
+            {
+                foreach (Component group in GetComponentsInChildren(root, canvasGroupType))
+                {
+                    SetMember(group, "interactable", true);
+                    SetMember(group, "blocksRaycasts", true);
+                }
+                // Also restore CanvasGroups on ancestors, because a disabled
+                // parent group blocks raycasts for every cloned child.
+                Transform? parent = root.transform.parent;
+                while (parent != null)
+                {
+                    Component? group = GetComponentByType(parent.gameObject, canvasGroupType);
+                    if (group != null)
+                    {
+                        SetMember(group, "interactable", true);
+                        SetMember(group, "blocksRaycasts", true);
+                    }
+                    parent = parent.parent;
+                }
+            }
+
+            Type? buttonType = FindGameType("UnityEngine.UI.Button");
+            if (buttonType != null)
+                foreach (Component button in GetComponentsInChildren(root, buttonType))
+                    SetMember(button, "interactable", true);
+
+            Type? graphicType = FindGameType("UnityEngine.UI.Graphic");
+            if (graphicType != null)
+                foreach (Component graphic in GetComponentsInChildren(root, graphicType))
+                    SetMember(graphic, "raycastTarget", true);
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not restore native UI interaction for " + root.name + ": " + exception.Message);
+        }
     }
 
     private static Component[] GetComponentsInChildren(GameObject root, Type type)
