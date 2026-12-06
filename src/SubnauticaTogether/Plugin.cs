@@ -13,7 +13,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.stepan.subnauticatogether";
     public const string PluginName = "Subnautica Together";
-    public const string PluginVersion = "0.1.3";
+    public const string PluginVersion = "0.1.4";
 
     internal static ManualLogSource Log = null!;
     private LobbyNetwork? _network;
@@ -22,6 +22,8 @@ public sealed class Plugin : BaseUnityPlugin
     private string _roomCode = "";
     private string _status = "Not connected";
     private bool _windowOpen = true;
+    private bool _guiLogged;
+    private Rect _windowRect = new Rect(20f, 20f, 360f, 300f);
     private Transform? _localPlayer;
     private float _nextPlayerLookup;
     private float _nextPoseSend;
@@ -42,6 +44,12 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.F6))
+        {
+            _windowOpen = !_windowOpen;
+            Log.LogInfo($"Multiplayer window toggled: {_windowOpen}");
+        }
+
         _network?.PollEvents();
 
         if (_localPlayer == null && Time.unscaledTime >= _nextPlayerLookup)
@@ -133,24 +141,28 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnGUI()
     {
+        if (!_guiLogged)
+        {
+            _guiLogged = true;
+            Log.LogInfo("Subnautica Together OnGUI is running.");
+        }
+
         if (!_windowOpen)
         {
-            if (GUI.Button(new Rect(12, 12, 150, 28), "Subnautica Together"))
+            if (GUI.Button(new Rect(12f, 12f, 190f, 34f), "Subnautica Together (F6)"))
                 _windowOpen = true;
             return;
         }
 
-        GUILayout.BeginArea(new Rect(12, 12, 340, 270), GUI.skin.box);
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("Subnautica Together", GUILayout.Width(255));
-        if (GUILayout.Button("X", GUILayout.Width(28)))
-            _windowOpen = false;
-        GUILayout.EndHorizontal();
+        _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "Subnautica Together 0.1.4");
+    }
 
+    private void DrawWindow(int windowId)
+    {
         GUILayout.Label("Maximum 3 players (host + 2)");
-        GUILayout.Space(6);
+        GUILayout.Space(6f);
 
-        if (GUILayout.Button("Create room"))
+        if (GUILayout.Button("Create room", GUILayout.Height(30f)))
         {
             ClearRemotePlayers();
             _network?.StartHost();
@@ -158,19 +170,19 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label("Host IP:", GUILayout.Width(65));
-        _address = GUILayout.TextField(_address, GUILayout.Width(160));
+        GUILayout.Label("Host IP:", GUILayout.Width(75f));
+        _address = GUILayout.TextField(_address);
         GUILayout.EndHorizontal();
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label("Room code:", GUILayout.Width(75));
-        _roomCode = GUILayout.TextField(_roomCode, GUILayout.Width(150));
+        GUILayout.Label("Room code:", GUILayout.Width(75f));
+        _roomCode = GUILayout.TextField(_roomCode);
         GUILayout.EndHorizontal();
 
-        if (GUILayout.Button("Join room"))
+        if (GUILayout.Button("Join room", GUILayout.Height(30f)))
         {
             ClearRemotePlayers();
-            _network?.StartClient(_address.Trim(), _roomCode);
+            _network?.StartClient(_address.Trim(), _roomCode.Trim());
         }
 
         if (GUILayout.Button("Disconnect"))
@@ -179,9 +191,9 @@ public sealed class Plugin : BaseUnityPlugin
             ClearRemotePlayers();
         }
 
-        GUILayout.Space(6);
+        GUILayout.Space(6f);
         GUILayout.Label("Status: " + _status);
-        GUILayout.EndArea();
+        GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
     }
 
     private void OnDestroy()
