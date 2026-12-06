@@ -24,10 +24,15 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketPlayerLeft = 5;
     private const byte PacketClientMapMarkers = 6;
     private const byte PacketWorldSnapshot = 7;
+    private const byte PacketClientEntityInteraction = 8;
+    private const byte PacketHostEntityState = 9;
+    private const int MaximumReplicatedEntities = 2048;
 
     private readonly EventBasedNetListener _listener;
     private readonly Dictionary<int, List<WorldObjectSnapshot>> _remoteWorldSightings =
         new Dictionary<int, List<WorldObjectSnapshot>>();
+    private readonly Dictionary<ulong, ReplicatedEntityState> _authoritativeEntities =
+        new Dictionary<ulong, ReplicatedEntityState>();
     private NetManager? _manager;
     private bool _isHost;
 
@@ -38,6 +43,8 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<int>? RemotePlayerLeft;
     public event Action<IReadOnlyList<WorldObjectSnapshot>>? WorldSnapshotReceived;
     public event Action<int, IReadOnlyList<WorldObjectSnapshot>>? ClientWorldSightingsReceived;
+    public event Action<ReplicatedEntityState>? EntityStateReceived;
+    public event Action<int, EntityInteractionRequest>? EntityInteractionRequested;
 
     public LobbyNetwork()
     {
@@ -69,6 +76,7 @@ public sealed class LobbyNetwork : IDisposable
                 welcome.Put(PacketWelcome);
                 peer.Send(welcome, DeliveryMethod.ReliableOrdered);
                 BroadcastPlayerCount();
+                SendEntitySnapshotToPeer(peer);
             }
         };
 
@@ -147,6 +155,23 @@ public sealed class LobbyNetwork : IDisposable
                     case PacketWorldSnapshot:
                         if (!_isHost)
                             WorldSnapshotReceived?.Invoke(ReadWorldObjects(reader));
+                        break;
+
+                    case PacketClientEntityInteraction:
+                        if (_isHost)
+                        {
+                            ulong networkId = reader.GetULong();
+                            ushort actionId = reader.GetUShort();
+                            string payload = reader.GetString(ReplicatedEntityState.MaximumPayloadLength);
+                            if (networkId != 0 && payload.Length <= ReplicatedEntityState.MaximumPayloadLength)
+                                EntityInteractionRequested?.Invoke(peer.Id,
+                                    new EntityInteractionRequest(networkId, actionId, payload));
+                        }
+                        break;
+
+                    case PacketHostEntityState:
+                        if (!_isHost)
+                            EntityStateReceived?.Invoke(ReadEntityState(reader));
                         break;
                 }
             }
@@ -286,6 +311,120 @@ public sealed class LobbyNetwork : IDisposable
             peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
 
+
+    /// <summary>
+    /// Publishes a host-authoritative entity lifecycle/state update. Spawn and despawn
+    /// are reliable; frequent transform/state snapshots are sequenced to avoid stale queues.
+    /// </summary>
+    public void PublishEntityState(ReplicatedEntityState state)
+    {
+        if (!_isHost || _manager == null || state == null)
+            return;
+
+        if (state.Operation == ReplicatedEntityOperation.Despawn)
+            _authoritativeEntities.Remove(state.NetworkId);
+        else
+        {
+            if (_authoritativeEntities.Count >= MaximumReplicatedEntities &&
+                !_authoritativeEntities.ContainsKey(state.NetworkId))
+            {
+                SetStatus("Replicated entity limit reached; refusing new entity.");
+                return;
+            }
+
+            if (_authoritativeEntities.TryGetValue(state.NetworkId, out ReplicatedEntityState? previous) &&
+                state.Sequence <= previous.Sequence)
+                return;
+            _authoritativeEntities[state.NetworkId] = state;
+        }
+
+        EntityStateReceived?.Invoke(state);
+        var writer = new NetDataWriter();
+        writer.Put(PacketHostEntityState);
+        WriteEntityState(writer, state);
+        DeliveryMethod delivery = state.Operation == ReplicatedEntityOperation.State
+            ? DeliveryMethod.Sequenced
+            : DeliveryMethod.ReliableOrdered;
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, delivery);
+    }
+
+    /// <summary>
+    /// Clients request interactions; they never directly mutate authoritative entity state.
+    /// The game adapter on the host must validate the request before changing the world.
+    /// </summary>
+    public void SendEntityInteractionRequest(EntityInteractionRequest request)
+    {
+        if (_isHost || _manager == null || _manager.ConnectedPeersCount == 0 || request == null)
+            return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketClientEntityInteraction);
+        writer.Put(request.NetworkId);
+        writer.Put(request.ActionId);
+        writer.Put(request.Payload);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private void SendEntitySnapshotToPeer(NetPeer peer)
+    {
+        const int entitiesPerPacket = 64;
+        if (_authoritativeEntities.Count == 0) return;
+        var batch = new List<ReplicatedEntityState>(entitiesPerPacket);
+        foreach (ReplicatedEntityState state in _authoritativeEntities.Values)
+        {
+            batch.Add(state);
+            if (batch.Count == entitiesPerPacket)
+            {
+                SendEntityBatch(peer, batch);
+                batch.Clear();
+            }
+        }
+        if (batch.Count > 0) SendEntityBatch(peer, batch);
+    }
+
+    private static void SendEntityBatch(NetPeer peer, IReadOnlyList<ReplicatedEntityState> states)
+    {
+        foreach (ReplicatedEntityState state in states)
+        {
+            var writer = new NetDataWriter();
+            writer.Put(PacketHostEntityState);
+            WriteEntityState(writer, state);
+            peer.Send(writer, state.Operation == ReplicatedEntityOperation.State
+                ? DeliveryMethod.Sequenced : DeliveryMethod.ReliableOrdered);
+        }
+    }
+
+    private static void WriteEntityState(NetDataWriter writer, ReplicatedEntityState state)
+    {
+        writer.Put(state.NetworkId);
+        writer.Put((byte)state.Kind);
+        writer.Put((byte)state.Operation);
+        writer.Put(state.Sequence);
+        writer.Put(state.X); writer.Put(state.Y); writer.Put(state.Z);
+        writer.Put(state.Yaw); writer.Put(state.Pitch); writer.Put(state.Roll);
+        writer.Put(state.VelocityX); writer.Put(state.VelocityY); writer.Put(state.VelocityZ);
+        writer.Put(state.AnimationState);
+        writer.Put(state.StateFlags);
+        writer.Put(state.Payload);
+    }
+
+    private static ReplicatedEntityState ReadEntityState(NetDataReader reader)
+    {
+        ulong networkId = reader.GetULong();
+        var kind = (ReplicatedEntityKind)reader.GetByte();
+        var operation = (ReplicatedEntityOperation)reader.GetByte();
+        uint sequence = reader.GetUInt();
+        float x = reader.GetFloat(); float y = reader.GetFloat(); float z = reader.GetFloat();
+        float yaw = reader.GetFloat(); float pitch = reader.GetFloat(); float roll = reader.GetFloat();
+        float vx = reader.GetFloat(); float vy = reader.GetFloat(); float vz = reader.GetFloat();
+        ushort animation = reader.GetUShort();
+        uint flags = reader.GetUInt();
+        string payload = reader.GetString(ReplicatedEntityState.MaximumPayloadLength);
+        return new ReplicatedEntityState(networkId, kind, operation, sequence,
+            x, y, z, yaw, pitch, roll, vx, vy, vz, animation, flags, payload);
+    }
+
     private static void AddBounded(List<WorldObjectSnapshot> target, IReadOnlyList<WorldObjectSnapshot> source)
     {
         for (int i = 0; i < source.Count && target.Count < MaximumWorldObjects; i++)
@@ -384,6 +523,7 @@ public sealed class LobbyNetwork : IDisposable
         _manager = null;
         _isHost = false;
         _remoteWorldSightings.Clear();
+        _authoritativeEntities.Clear();
         RoomCode = string.Empty;
         SetStatus("Not connected");
     }
