@@ -23,6 +23,11 @@ When the build succeeds, the project copies `SubnauticaTogether.dll` into:
 
 `<Subnautica folder>\BepInEx\plugins\SubnauticaTogether\`
 
+## Installation compatibility
+The mod does not require Steam or Epic client APIs. It is designed to use direct IP/UDP networking, so Steam, Epic, and standalone installations can communicate when they run compatible game builds and the same mod protocol.
+
+Different game builds may still expose different Unity/game assemblies. See [COMPATIBILITY.md](COMPATIBILITY.md).
+
 ## Current prototype limitations
 - The lobby uses UDP port 27015.
 - Direct IP connectivity is intended for the first test. Internet connections may require router port forwarding or a VPN/LAN overlay.
