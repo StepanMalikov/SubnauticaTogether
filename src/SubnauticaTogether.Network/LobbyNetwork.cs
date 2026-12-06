@@ -53,6 +53,7 @@ public sealed class LobbyNetwork : IDisposable
     public string RoomCode { get; private set; } = string.Empty;
     public bool IsHost => _isHost;
     public bool IsConnected => _manager != null && _manager.ConnectedPeersCount > 0;
+    public bool IsConnected => _manager != null && _manager.ConnectedPeersCount > 0;
     public event Action<string>? StatusChanged;
     public event Action<int, float, float, float, float>? RemotePoseReceived;
     public event Action<int, float, float, float, float, float, float, float>? RemotePlayerMotionReceived;
