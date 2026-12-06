@@ -42,6 +42,9 @@ public sealed class Plugin : BaseUnityPlugin
     private float _nextPoseSend;
     private float _nextWorldSync;
     private float _nextMapMarkerSend;
+    private Vector3 _lastLocalPosePosition;
+    private float _lastLocalPoseTime;
+    private bool _hasLocalPoseSample;
 
     private void Awake()
     {
@@ -49,7 +52,7 @@ public sealed class Plugin : BaseUnityPlugin
         _toggleWindowKey = Config.Bind("General", "ToggleWindowKey", new KeyboardShortcut(KeyCode.F6), "Keyboard shortcut for showing or hiding the multiplayer window.");
         _network = new LobbyNetwork();
         _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
-        _network.RemotePoseReceived += OnRemotePose;
+        _network.RemotePlayerMotionReceived += OnRemotePoseMotion;
         _network.RemotePlayerLeft += RemoveRemotePlayer;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
         RefreshHostAddresses();
@@ -69,8 +72,22 @@ public sealed class Plugin : BaseUnityPlugin
         if (_network != null && _localPlayer != null && Time.unscaledTime >= _nextPoseSend)
         {
             Vector3 position = _localPlayer.position;
-            _network.SendLocalPose(position.x, position.y, position.z, _localPlayer.eulerAngles.y);
-            _nextPoseSend = Time.unscaledTime + 0.1f;
+            float sampleTime = Time.unscaledTime;
+            float sampleDelta = sampleTime - _lastLocalPoseTime;
+            Vector3 velocity = new Vector3(0f, 0f, 0f);
+            if (_hasLocalPoseSample && sampleDelta > 0.001f)
+            {
+                velocity = new Vector3(
+                    Mathf.Clamp((position.x - _lastLocalPosePosition.x) / sampleDelta, -15f, 15f),
+                    Mathf.Clamp((position.y - _lastLocalPosePosition.y) / sampleDelta, -15f, 15f),
+                    Mathf.Clamp((position.z - _lastLocalPosePosition.z) / sampleDelta, -15f, 15f));
+            }
+            _network.SendLocalPose(position.x, position.y, position.z, _localPlayer.eulerAngles.y,
+                velocity.x, velocity.y, velocity.z);
+            _lastLocalPosePosition = position;
+            _lastLocalPoseTime = sampleTime;
+            _hasLocalPoseSample = true;
+            _nextPoseSend = sampleTime + 0.1f;
         }
 
         if (_network != null && _localPlayer != null && Time.unscaledTime >= _nextMapMarkerSend)
@@ -229,7 +246,8 @@ public sealed class Plugin : BaseUnityPlugin
         return (player as Component)?.transform;
     }
 
-    private void OnRemotePose(int playerId, float x, float y, float z, float yaw)
+    private void OnRemotePoseMotion(int playerId, float x, float y, float z, float yaw,
+        float velocityX, float velocityY, float velocityZ)
     {
         if (!_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
         {
@@ -239,10 +257,11 @@ public sealed class Plugin : BaseUnityPlugin
                 Log.LogWarning($"Could not clone Subnautica's original player body for peer {playerId}; refusing to spawn a capsule placeholder.");
                 return;
             }
-            avatar = new RemoteAvatar(body.transform);
+            avatar = new RemoteAvatar(body.transform, body.GetComponentsInChildren<Animator>(true));
             _remotePlayers[playerId] = avatar;
         }
         avatar.SetTarget(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f));
+        avatar.SetMotion(velocityX, velocityY, velocityZ);
     }
 
 
@@ -484,11 +503,24 @@ public sealed class Plugin : BaseUnityPlugin
         private Vector3 _targetPosition;
         private Quaternion _targetRotation;
         private bool _hasTarget;
-        public RemoteAvatar(Transform transform) { Transform = transform; }
+        private readonly Animator[] _animators;
+        public RemoteAvatar(Transform transform, Animator[] animators) { Transform = transform; _animators = animators; }
         public void SetTarget(Vector3 position, Quaternion rotation)
         {
             _targetPosition = position; _targetRotation = rotation;
             if (!_hasTarget) { Transform.position = position; Transform.rotation = rotation; _hasTarget = true; }
+        }
+        public void SetMotion(float velocityX, float velocityY, float velocityZ)
+        {
+            float speed = (float)Math.Sqrt(velocityX * velocityX + velocityY * velocityY + velocityZ * velocityZ);
+            foreach (Animator animator in _animators)
+            {
+                if (animator == null) continue;
+                animator.SetFloat("move_speed", speed);
+                animator.SetFloat("move_speed_x", velocityX);
+                animator.SetFloat("move_speed_y", velocityY);
+                animator.SetFloat("move_speed_z", velocityZ);
+            }
         }
         public void Smooth(float deltaTime)
         {
