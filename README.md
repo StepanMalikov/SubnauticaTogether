@@ -2,7 +2,7 @@
 
 An independent multiplayer mod prototype for the original Subnautica. The target is **up to 3 players total** (one host and two clients).
 
-## Current status: 0.4.0 - entity replication transport foundation
+## Current status: 0.5.0 - host-authoritative nearby creature tracking
 
 The current prototype includes:
 - BepInEx plugin with main-menu multiplayer entry and lobby panel.
@@ -14,8 +14,10 @@ The current prototype includes:
 - Remote avatar clones disable colliders, freeze rigidbodies and disable copied gameplay scripts while preserving Animator components.
 - Disconnect handling removes departed remote avatars on the host and clears remote session visuals when a client loses its host connection.
 - Network smoke tests cover peer departure and host-loss notifications.
-- Beacon and creature sightings reported by each player, merged and redistributed by the host.
-- Host-relayed creature position sightings, sampled near each player and shared with the room.
+- Beacon sightings are merged and redistributed by the host.
+- The host now assigns stable session network IDs to nearby loaded creatures, publishes spawn/state/despawn updates, and replays their latest state to late joiners.
+- Clients display host-tracked creature positions on the shared radar; Unity instance IDs stay local and are never sent as network identity.
+- Network tests cover stable creature identity, monotonic lifecycle sequence numbers, and despawn after a complete host scan.
 - A simple shared local radar/map window showing the local player, beacon markers, and creature sightings.
 - A host-authoritative replicated-entity protocol with stable session IDs, typed entity kinds, spawn/state/despawn operations, per-entity sequence numbers, transforms, velocity, animation-state fields and bounded payloads.
 - Reliable lifecycle delivery and sequenced state updates.
@@ -23,7 +25,7 @@ The current prototype includes:
 - Late-join replay of tracked entity states.
 - Network smoke tests covering entity spawn-state delivery and interaction requests.
 
-**Important limitations:** this is still not a full shared Subnautica world. The new entity protocol is transport infrastructure; the player adapter currently attempts to clone the original body and drives basic locomotion Animator floats from replicated velocity, but does not yet synchronize swim/underwater state, aiming, tools, damage or equipment; it also remains unverified in-game. No adapter yet replicates real creature AI, or synchronize inventory, construction, vehicles, story, time or saves. Creature representations remain debug markers; the remote player visual is now an attempted clone of the original body rather than a capsule, pending runtime verification. The host can publish entity states and clients can request interactions, but the game plugin does not yet translate real Subnautica actions into those messages. The plugin still needs in-game testing against the target Subnautica build. CI compiles against compile-only API stubs and runs a local network smoke test; it is not proof of runtime compatibility.
+**Important limitations:** this is still not a full shared Subnautica world. The new entity protocol is transport infrastructure; the player adapter currently attempts to clone the original body and drives basic locomotion Animator floats from replicated velocity, but does not yet synchronize swim/underwater state, aiming, tools, damage or equipment; it also remains unverified in-game. No adapter yet replicates real creature AI, or synchronize inventory, construction, vehicles, story, time or saves. Creature representations remain debug markers, and only creatures currently loaded and found by the host's local game scan are tracked; this is not yet shared creature AI or remote-world simulation; the remote player visual is now an attempted clone of the original body rather than a capsule, pending runtime verification. The host can publish entity states and clients can request interactions, but the game plugin does not yet translate real Subnautica actions into those messages. The plugin still needs in-game testing against the target Subnautica build. CI compiles against compile-only API stubs and runs a local network smoke test; it is not proof of runtime compatibility.
 
 ## Windows installer
 
