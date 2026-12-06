@@ -26,7 +26,7 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketWorldSnapshot = 7;
 
     private readonly EventBasedNetListener _listener;
-    private readonly Dictionary<int, List<WorldObjectSnapshot>> _remoteMapMarkers =
+    private readonly Dictionary<int, List<WorldObjectSnapshot>> _remoteWorldSightings =
         new Dictionary<int, List<WorldObjectSnapshot>>();
     private NetManager? _manager;
     private bool _isHost;
@@ -73,7 +73,7 @@ public sealed class LobbyNetwork : IDisposable
 
         _listener.PeerDisconnectedEvent += (peer, info) =>
         {
-            _remoteMapMarkers.Remove(peer.Id);
+            _remoteWorldSightings.Remove(peer.Id);
             SetStatus($"Player left: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
             {
@@ -135,10 +135,10 @@ public sealed class LobbyNetwork : IDisposable
                             for (int i = 0; i < markers.Count; i++)
                             {
                                 markers[i].OwnerId = peer.Id;
-                                if (markers[i].Kind != WorldObjectKind.Beacon)
+                                if (markers[i].Kind != WorldObjectKind.Beacon && markers[i].Kind != WorldObjectKind.Creature)
                                     markers.RemoveAt(i--);
                             }
-                            _remoteMapMarkers[peer.Id] = markers;
+                            _remoteWorldSightings[peer.Id] = markers;
                         }
                         break;
 
@@ -252,8 +252,8 @@ public sealed class LobbyNetwork : IDisposable
         }
     }
 
-    /// <summary>Clients publish only beacon markers they can see; host assigns their owner ID.</summary>
-    public void SendClientMapMarkers(IReadOnlyList<WorldObjectSnapshot> markers)
+    /// <summary>Clients publish nearby beacon and creature sightings; host assigns their owner ID.</summary>
+    public void SendClientWorldSightings(IReadOnlyList<WorldObjectSnapshot> markers)
     {
         if (_isHost || _manager == null || _manager.ConnectedPeersCount == 0)
             return;
@@ -272,8 +272,9 @@ public sealed class LobbyNetwork : IDisposable
 
         var combined = new List<WorldObjectSnapshot>();
         AddBounded(combined, hostObjects);
-        foreach (List<WorldObjectSnapshot> markers in _remoteMapMarkers.Values)
+        foreach (List<WorldObjectSnapshot> markers in _remoteWorldSightings.Values)
             AddBounded(combined, markers);
+        WorldSnapshotReceived?.Invoke(combined);
         var writer = new NetDataWriter();
         writer.Put(PacketWorldSnapshot);
         WriteWorldObjects(writer, combined, null);
@@ -378,7 +379,7 @@ public sealed class LobbyNetwork : IDisposable
         _manager?.Stop();
         _manager = null;
         _isHost = false;
-        _remoteMapMarkers.Clear();
+        _remoteWorldSightings.Clear();
         RoomCode = string.Empty;
         SetStatus("Not connected");
     }
