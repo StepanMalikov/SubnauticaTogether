@@ -7,6 +7,7 @@ using var client = new LobbyNetwork();
 bool clientConnected = false;
 bool hostReceivedClientPose = false;
 bool clientReceivedHostPose = false;
+bool clientReceivedWorldSnapshot = false;
 
 host.RemotePoseReceived += (id, x, y, z, yaw) =>
 {
@@ -30,6 +31,14 @@ client.RemotePoseReceived += (id, x, y, z, yaw) =>
         clientReceivedHostPose = true;
 };
 
+client.WorldSnapshotReceived += snapshot =>
+{
+    if (snapshot.Count == 1 && snapshot[0].Kind == WorldObjectKind.Beacon &&
+        snapshot[0].Label == "Test Beacon" && snapshot[0].ObjectId == 42 &&
+        Math.Abs(snapshot[0].X - 12.5f) < 0.01f)
+        clientReceivedWorldSnapshot = true;
+};
+
 host.StartHost("127.0.0.1");
 if (string.IsNullOrWhiteSpace(host.RoomCode))
 {
@@ -41,6 +50,7 @@ client.StartClient("127.0.0.1", host.RoomCode);
 var timer = Stopwatch.StartNew();
 bool clientPoseSent = false;
 bool hostPoseSent = false;
+bool worldSnapshotSent = false;
 
 while (timer.Elapsed < TimeSpan.FromSeconds(8))
 {
@@ -53,13 +63,22 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         clientPoseSent = true;
     }
 
+    if (clientConnected && !worldSnapshotSent)
+    {
+        host.BroadcastWorldSnapshot(new[]
+        {
+            new WorldObjectSnapshot(-1, 42, WorldObjectKind.Beacon, "Test Beacon", 12.5f, 4f, -8f, 0f)
+        });
+        worldSnapshotSent = true;
+    }
+
     if (hostReceivedClientPose && !hostPoseSent)
     {
         host.SendLocalPose(10f, 20f, 30f, 90f);
         hostPoseSent = true;
     }
 
-    if (hostReceivedClientPose && clientReceivedHostPose)
+    if (hostReceivedClientPose && clientReceivedHostPose && clientReceivedWorldSnapshot)
         break;
 
     Thread.Sleep(5);
@@ -77,5 +96,11 @@ if (!clientReceivedHostPose)
     return 3;
 }
 
-Console.WriteLine("PASS: room handshake and bidirectional player-pose relay.");
+if (!clientReceivedWorldSnapshot)
+{
+    Console.Error.WriteLine("Client did not receive the host's shared world snapshot.");
+    return 4;
+}
+
+Console.WriteLine("PASS: room handshake, bidirectional pose relay, and shared world snapshot.");
 return 0;
