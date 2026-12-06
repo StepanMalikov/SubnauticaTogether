@@ -8,7 +8,8 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Host a UDP lobby
 - [x] Connect clients by host IP
 - [x] Enforce a maximum of three players (host + two clients)
-- [ ] Verify compilation against the target Subnautica/BepInEx installation
+- [x] Compile the platform-independent network assembly in GitHub Actions
+- [ ] Verify full plugin compilation against the target Subnautica/BepInEx installation
 - [ ] Test two clients joining and leaving
 
 ## Milestone 0.2 - player presence
