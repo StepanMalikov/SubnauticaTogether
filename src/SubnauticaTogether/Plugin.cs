@@ -551,15 +551,13 @@ public sealed class Plugin : BaseUnityPlugin
                 }
             }
 
-            Type? buttonType = FindGameType("UnityEngine.UI.Button");
-            if (buttonType != null)
-                foreach (Component button in GetComponentsInChildren(root, buttonType))
-                    SetMember(button, "interactable", true);
-
-            Type? graphicType = FindGameType("UnityEngine.UI.Graphic");
-            if (graphicType != null)
-                foreach (Component graphic in GetComponentsInChildren(root, graphicType))
-                    SetMember(graphic, "raycastTarget", true);
+            // Restore Selectables, but preserve each Graphic's original
+            // raycastTarget setting. Forcing every decorative Image/Text to
+            // receive raycasts can place invisible hit targets above buttons.
+            Type? selectableType = FindGameType("UnityEngine.UI.Selectable");
+            if (selectableType != null)
+                foreach (Component selectable in GetComponentsInChildren(root, selectableType))
+                    SetMember(selectable, "interactable", true);
         }
         catch (Exception exception)
         {
