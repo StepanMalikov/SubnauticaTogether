@@ -28,6 +28,7 @@ namespace UnityEngine
         public Vector3 eulerAngles { get; set; }
         public Vector3 localScale { get; set; }
         public Quaternion rotation { get; set; }
+        public Quaternion localRotation { get; set; }
         public string name { get; set; } = string.Empty;
         public Transform Find(string childName) => null;
         public Transform parent { get; set; }
