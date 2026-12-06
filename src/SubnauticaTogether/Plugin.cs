@@ -30,6 +30,11 @@ public sealed class Plugin : BaseUnityPlugin
     private readonly List<WorldObjectSnapshot> _latestBeaconSnapshot = new List<WorldObjectSnapshot>();
     private readonly WorldEntityTracker _worldEntityTracker = new WorldEntityTracker();
     private readonly Dictionary<ulong, ReplicatedEntityState> _replicatedWorldEntities = new Dictionary<ulong, ReplicatedEntityState>();
+    private readonly Dictionary<ulong, Component> _hostPickupables = new Dictionary<ulong, Component>();
+    private readonly Dictionary<int, Vector3> _remotePlayerPositions = new Dictionary<int, Vector3>();
+    private readonly Dictionary<ulong, PendingPickup> _pendingLocalPickups = new Dictionary<ulong, PendingPickup>();
+    private ulong _nextPickupRequestId;
+    private static bool _executingApprovedPickup;
     private readonly Dictionary<ulong, int> _mapEntityIds = new Dictionary<ulong, int>();
     private int _nextMapEntityId = int.MinValue;
     private string _friendAddress = "";
@@ -88,8 +93,10 @@ public sealed class Plugin : BaseUnityPlugin
         _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
         _network.RemotePlayerMotionReceived += OnRemotePoseMotion;
         _network.RemoteAnimationReceived += OnRemoteAnimationReceived;
-        _network.RemotePlayerLeft += RemoveRemotePlayer;
+        _network.RemotePlayerLeft += OnRemotePlayerLeft;
         _network.ConnectionLost += OnConnectionLost;
+        _network.WorldPickupRequested += OnWorldPickupRequested;
+        _network.WorldPickupResultReceived += OnWorldPickupResultReceived;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
         _network.EntityStateReceived += OnReplicatedEntityState;
         RefreshHostAddresses();
@@ -335,6 +342,7 @@ public sealed class Plugin : BaseUnityPlugin
 
             patchMethod.Invoke(harmony, new object?[] { awake, null, harmonyMethod, null, null });
             _harmony = harmony;
+            InstallPickupableClickPatch(harmony, harmonyType, harmonyMethodType, patchMethod);
             Log.LogInfo("Installed native main-menu patch on uGUI_MainMenu.Awake.");
 
             // Also handle the uncommon case where the menu was created before
@@ -350,6 +358,203 @@ public sealed class Plugin : BaseUnityPlugin
         {
             Log.LogWarning("Could not install native main-menu patch: " + exception);
         }
+    }
+
+    private void InstallPickupableClickPatch(object harmony, Type harmonyType,
+        Type harmonyMethodType, MethodInfo patchMethod)
+    {
+        Type? pickupableType = FindGameType("Pickupable");
+        if (pickupableType == null)
+        {
+            Log.LogWarning("World pickup interception unavailable: Pickupable type was not found.");
+            return;
+        }
+
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo? onHandClick = pickupableType.GetMethods(flags).FirstOrDefault(method =>
+            method.Name == "OnHandClick" && method.GetParameters().Length == 1);
+        MethodInfo? prefix = typeof(Plugin).GetMethod(nameof(PickupableOnHandClickPrefix),
+            BindingFlags.Static | BindingFlags.NonPublic);
+        if (onHandClick == null || prefix == null)
+        {
+            Log.LogWarning("World pickup interception unavailable: Pickupable.OnHandClick signature was not found.");
+            return;
+        }
+
+        object? harmonyPrefix = Activator.CreateInstance(harmonyMethodType, new object[] { prefix });
+        if (harmonyPrefix == null)
+        {
+            Log.LogWarning("World pickup interception unavailable: HarmonyMethod could not be created.");
+            return;
+        }
+
+        patchMethod.Invoke(harmony, new object?[] { onHandClick, harmonyPrefix, null, null, null });
+        Log.LogInfo("Installed host-authorized world pickup interception on Pickupable.OnHandClick.");
+    }
+
+    private static bool PickupableOnHandClickPrefix(object __instance, object[] __args)
+    {
+        if (_executingApprovedPickup) return true;
+        Plugin? plugin = _instance;
+        Component? pickupable = __instance as Component;
+        if (plugin == null || pickupable == null) return true;
+        return plugin.HandleNetworkPickupClick(pickupable, __args);
+    }
+
+    private bool HandleNetworkPickupClick(Component pickupable, object[] arguments)
+    {
+        if (_network == null || _network.IsHost || _network.CurrentPlayerCount <= 0)
+            return true;
+
+        if (!TryReadPickupable(pickupable, out string techName, out int techTypeId, out bool canPickup))
+            return false;
+        if (!canPickup) return true;
+
+        ReplicatedEntityState? match = null;
+        float bestDistanceSquared = 6.25f;
+        Vector3 localPosition = pickupable.transform.position;
+        foreach (ReplicatedEntityState state in _replicatedWorldEntities.Values)
+        {
+            if (state.Kind != ReplicatedEntityKind.Item ||
+                !string.Equals(state.Payload, techName, StringComparison.Ordinal))
+                continue;
+            float dx = localPosition.x - state.X;
+            float dy = localPosition.y - state.Y;
+            float dz = localPosition.z - state.Z;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared > bestDistanceSquared) continue;
+            bestDistanceSquared = distanceSquared;
+            match = state;
+        }
+
+        if (match == null)
+        {
+            _status = "Предмет ещё не синхронизирован с сервером";
+            return false;
+        }
+
+        if (_nextPickupRequestId == ulong.MaxValue) _nextPickupRequestId = 0;
+        ulong requestId = ++_nextPickupRequestId;
+        if (requestId == 0) requestId = ++_nextPickupRequestId;
+        var request = new WorldPickupRequest(requestId, match.NetworkId);
+        _pendingLocalPickups[requestId] = new PendingPickup(pickupable, arguments, techTypeId);
+        _network.SendWorldPickupRequest(request);
+        _status = "Проверка подбора предмета сервером…";
+        return false;
+    }
+
+    private void OnWorldPickupRequested(int peerId, WorldPickupRequest request)
+    {
+        if (_network == null || !_network.IsHost) return;
+        if (!_hostPickupables.TryGetValue(request.NetworkId, out Component? component) ||
+            component == null ||
+            !_remotePlayerPositions.TryGetValue(peerId, out Vector3 playerPosition) ||
+            !TryReadPickupable(component, out string techName, out int techTypeId, out bool canPickup) ||
+            !canPickup ||
+            !_replicatedWorldEntities.TryGetValue(request.NetworkId, out ReplicatedEntityState? state) ||
+            state.Kind != ReplicatedEntityKind.Item ||
+            !string.Equals(state.Payload, techName, StringComparison.Ordinal))
+        {
+            _network.CompleteWorldPickupRequest(peerId, request, false);
+            return;
+        }
+
+        Vector3 itemPosition = component.transform.position;
+        float dx = playerPosition.x - itemPosition.x;
+        float dy = playerPosition.y - itemPosition.y;
+        float dz = playerPosition.z - itemPosition.z;
+        if (dx * dx + dy * dy + dz * dz > 25f)
+        {
+            _network.CompleteWorldPickupRequest(peerId, request, false);
+            return;
+        }
+
+        if (_network.CompleteWorldPickupRequest(peerId, request, true, techTypeId, 1))
+        {
+            _hostPickupables.Remove(request.NetworkId);
+            Destroy(component.gameObject);
+            _status = "Игрок подобрал: " + techName;
+        }
+    }
+
+    private void OnWorldPickupResultReceived(WorldPickupResult result)
+    {
+        if (!_pendingLocalPickups.TryGetValue(result.RequestId, out PendingPickup? pending))
+            return;
+        _pendingLocalPickups.Remove(result.RequestId);
+
+        if (!result.Accepted)
+        {
+            _status = "Сервер отклонил подбор предмета";
+            return;
+        }
+
+        if (pending.Pickupable == null || pending.Pickupable.gameObject == null)
+        {
+            _status = "Предмет исчез до подтверждения сервера";
+            return;
+        }
+
+        try
+        {
+            Type? pickupableType = FindGameType("Pickupable");
+            MethodInfo? onHandClick = pickupableType?.GetMethods(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .FirstOrDefault(method => method.Name == "OnHandClick" &&
+                    method.GetParameters().Length == pending.Arguments.Length);
+            if (onHandClick == null)
+            {
+                _status = "Не удалось вызвать штатный подбор предмета";
+                return;
+            }
+
+            _executingApprovedPickup = true;
+            onHandClick.Invoke(pending.Pickupable, pending.Arguments);
+            _status = "Предмет подобран";
+        }
+        catch (Exception exception)
+        {
+            _status = "Ошибка штатного подбора: " + exception.GetBaseException().Message;
+            Log.LogWarning(_status);
+        }
+        finally
+        {
+            _executingApprovedPickup = false;
+        }
+    }
+
+    private static bool TryReadPickupable(Component pickupable, out string techName,
+        out int techTypeId, out bool canPickup)
+    {
+        techName = string.Empty;
+        techTypeId = -1;
+        canPickup = false;
+        if (pickupable == null) return false;
+
+        try
+        {
+            object? pickupableFlag = GetMember(pickupable, "isPickupable");
+            object? destroyedFlag = GetMember(pickupable, "isDestroyed");
+            canPickup = Convert.ToBoolean(pickupableFlag) &&
+                !Convert.ToBoolean(destroyedFlag);
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            Type type = pickupable.GetType();
+            MethodInfo? getTechName = type.GetMethod("GetTechName", flags, null, Type.EmptyTypes, null);
+            MethodInfo? getTechType = type.GetMethod("GetTechType", flags, null, Type.EmptyTypes, null);
+            if (getTechName == null || getTechType == null) return false;
+            techName = Convert.ToString(getTechName.Invoke(pickupable, null)) ?? string.Empty;
+            object? techType = getTechType.Invoke(pickupable, null);
+            techTypeId = Convert.ToInt32(techType);
+            return !string.IsNullOrWhiteSpace(techName) && techTypeId >= 0;
+        }
+        catch { return false; }
+    }
+
+    private void OnRemotePlayerLeft(int playerId)
+    {
+        _remotePlayerPositions.Remove(playerId);
+        RemoveRemotePlayer(playerId);
     }
 
     private static void MainMenuAwakePostfix(object __instance)
