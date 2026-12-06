@@ -157,6 +157,9 @@ bool clientReceivedHostAnimationTrigger = false;
 bool secondClientReceivedClientAnimationTrigger = false;
 bool secondClientReceivedPickupGrant = false;
 bool secondClientReceivedPickupDespawn = false;
+bool secondClientReceivedPickupRejected = false;
+bool secondClientPickupEntitySpawned = false;
+bool secondPickupRequestSent = false;
 bool inventoryActionSent = false;
 
 host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
@@ -248,12 +251,19 @@ secondClient.StatusChanged += message =>
 };
 secondClient.ConnectionLost += () => secondClientObservedHostLoss = true;
 secondClient.PrivateInventorySnapshotReceived += _ => secondClientReceivedPrivateInventory = true;
-secondClient.WorldPickupResultReceived += _ => secondClientReceivedPickupGrant = true;
+secondClient.WorldPickupResultReceived += result =>
+{
+    if (result.Accepted) secondClientReceivedPickupGrant = true;
+    if (result.RequestId == 2 && !result.Accepted)
+        secondClientReceivedPickupRejected = true;
+};
 secondClient.EntityStateReceived += state =>
 {
-    if (state.NetworkId == 0x1122334455667788UL &&
-        state.Kind == ReplicatedEntityKind.Item &&
-        state.Operation == ReplicatedEntityOperation.Despawn)
+    if (state.NetworkId != 0x1122334455667788UL ||
+        state.Kind != ReplicatedEntityKind.Item) return;
+    if (state.Operation == ReplicatedEntityOperation.Spawn)
+        secondClientPickupEntitySpawned = true;
+    if (state.Operation == ReplicatedEntityOperation.Despawn)
         secondClientReceivedPickupDespawn = true;
 };
 
@@ -291,11 +301,15 @@ client.WorldPickupResultReceived += result =>
 
 host.WorldPickupRequested += (peerId, request) =>
 {
-    if (peerId >= 0 && request.RequestId == 1 &&
-        request.NetworkId == 0x1122334455667788UL)
+    if (peerId < 0 || request.NetworkId != 0x1122334455667788UL) return;
+    if (request.RequestId == 1)
     {
         hostReceivedPickupRequest = host.CompleteWorldPickupRequest(
             peerId, request, true, 123, 1);
+    }
+    else if (request.RequestId == 2)
+    {
+        host.CompleteWorldPickupRequest(peerId, request, false);
     }
 };
 
@@ -438,6 +452,12 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         pickupRequestSent = true;
     }
 
+    if (secondClientPickupEntitySpawned && !secondPickupRequestSent)
+    {
+        secondClient.SendWorldPickupRequest(new WorldPickupRequest(2, 0x1122334455667788UL));
+        secondPickupRequestSent = true;
+    }
+
     if (clientConnected && !interactionSent)
     {
         client.SendEntityInteractionRequest(new EntityInteractionRequest(0xAABBCCDDUL, 12, "scan"));
@@ -482,7 +502,7 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         hostReceivedPickupRequest && clientReceivedPickupGrant && clientReceivedPickupDespawn &&
         secondClientConnected && clientReceivedPrivateInventory && !secondClientReceivedPrivateInventory &&
         !secondClientReceivedPickupGrant && secondClientReceivedPickupDespawn &&
-        hostStoredClientPrivateInventory &&
+        secondClientReceivedPickupRejected && hostStoredClientPrivateInventory &&
         hostReceivedClientAnimation && clientReceivedHostAnimation && secondClientReceivedClientAnimation &&
         hostReceivedClientAnimationTrigger && clientReceivedHostAnimationTrigger &&
         secondClientReceivedClientAnimationTrigger)
@@ -586,6 +606,11 @@ if (!hostReceivedClientAnimation || !clientReceivedHostAnimation || !secondClien
 {
     Console.Error.WriteLine("Player Animator parameters were not captured, relayed, or replayed to a late-joining peer.");
     return 22;
+}
+if (!secondClientReceivedPickupRejected || secondClientReceivedPickupGrant)
+{
+    Console.Error.WriteLine("A second player was not explicitly rejected when racing for an already-claimed world pickup.");
+    return 31;
 }
 if (!hostReceivedClientAnimationTrigger || !clientReceivedHostAnimationTrigger ||
     !secondClientReceivedClientAnimationTrigger)
