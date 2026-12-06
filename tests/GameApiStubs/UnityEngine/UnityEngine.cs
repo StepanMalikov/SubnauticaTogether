@@ -33,7 +33,7 @@ namespace UnityEngine
         public Transform parent { get; set; }
         public int childCount => 0;
         public Transform GetChild(int index) => null;
-        public IEnumerator<Transform> GetEnumerator() => Enumerable.Empty<Transform>().GetEnumerator();
+        public IEnumerator<Transform> GetEnumerator() => ((IEnumerable<Transform>)Array.Empty<Transform>()).GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
     public class GameObject : Object
