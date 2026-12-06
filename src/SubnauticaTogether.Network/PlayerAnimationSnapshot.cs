@@ -49,6 +49,21 @@ public sealed class PlayerAnimationParameter
 /// Values are keyed by Unity's Animator parameter hash so no game-specific names
 /// or executable state need to cross the network.
 /// </summary>
+public sealed class PlayerAnimationTriggerEvent
+{
+    public byte AnimatorIndex { get; }
+    public int NameHash { get; }
+
+    public PlayerAnimationTriggerEvent(byte animatorIndex, int nameHash)
+    {
+        if (animatorIndex >= PlayerAnimationSnapshot.MaximumAnimators)
+            throw new ArgumentOutOfRangeException(nameof(animatorIndex));
+        if (nameHash == 0) throw new ArgumentOutOfRangeException(nameof(nameHash));
+        AnimatorIndex = animatorIndex;
+        NameHash = nameHash;
+    }
+}
+
 public sealed class PlayerAnimationSnapshot
 {
     public const int MaximumAnimators = 8;
