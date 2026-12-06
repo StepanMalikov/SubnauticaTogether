@@ -109,6 +109,7 @@ public sealed class Plugin : BaseUnityPlugin
         _network.ConnectionLost += OnConnectionLost;
         _network.WorldPickupRequested += OnWorldPickupRequested;
         _network.WorldPickupResultReceived += OnWorldPickupResultReceived;
+        _network.WorldPickupCommitted += OnWorldPickupCommitted;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
         _network.EntityStateReceived += OnReplicatedEntityState;
         _network.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
@@ -955,11 +956,7 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         if (_network.CompleteWorldPickupRequest(peerId, request, true, techTypeId, 1))
-        {
-            _hostPickupables.Remove(request.NetworkId);
-            UnityEngine.Object.Destroy(component.gameObject);
-            _status = "Игрок подобрал: " + techName;
-        }
+            _status = "Ожидание подтверждения подбора клиентом: " + techName;
     }
 
     private void ProcessPendingPickupTimeouts()
@@ -981,12 +978,10 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (!_pendingLocalPickups.TryGetValue(result.RequestId, out PendingPickup? pending))
             return;
-        _pendingLocalPickups.Remove(result.RequestId);
 
         if (!result.Accepted)
         {
-            // If another player won the race, the host despawned this item before
-            // our rejection arrived. Remove only that now-stale local replica.
+            _pendingLocalPickups.Remove(result.RequestId);
             if (!_replicatedWorldEntities.ContainsKey(pending.NetworkId))
                 ForgetApprovedPickupReplica(pending, true);
             _status = "Сервер отклонил подбор предмета";
@@ -994,6 +989,7 @@ public sealed class Plugin : BaseUnityPlugin
         }
         if (result.TechTypeId != pending.TechTypeId || result.Amount != 1)
         {
+            _pendingLocalPickups.Remove(result.RequestId);
             ForgetApprovedPickupReplica(pending, true);
             _status = "Сервер вернул несовпадающий предмет";
             return;
@@ -1001,8 +997,10 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (pending.Pickupable == null || pending.Pickupable.gameObject == null)
         {
-            ForgetApprovedPickupReplica(pending, false);
-            _status = "Предмет исчез до подтверждения сервера";
+            _pendingLocalPickups.Remove(result.RequestId);
+            _network?.SendWorldPickupCommit(
+                new WorldPickupRequest(result.RequestId, pending.NetworkId), false);
+            _status = "Предмет исчез до подтверждения игры";
             return;
         }
 
@@ -1015,6 +1013,9 @@ public sealed class Plugin : BaseUnityPlugin
                     method.GetParameters().Length == pending.Arguments.Length);
             if (onHandClick == null)
             {
+                _pendingLocalPickups.Remove(result.RequestId);
+                _network?.SendWorldPickupCommit(
+                    new WorldPickupRequest(result.RequestId, pending.NetworkId), false);
                 ForgetApprovedPickupReplica(pending, true);
                 _status = "Не удалось вызвать штатный подбор предмета";
                 return;
@@ -1028,16 +1029,24 @@ public sealed class Plugin : BaseUnityPlugin
 
             if (pending.Pickupable != null && pending.Pickupable.gameObject != null && !attached)
             {
+                _pendingLocalPickups.Remove(result.RequestId);
+                _network?.SendWorldPickupCommit(
+                    new WorldPickupRequest(result.RequestId, pending.NetworkId), false);
                 ForgetApprovedPickupReplica(pending, true);
-                _status = "Сервер удалил предмет, но игра не добавила его в инвентарь";
+                _status = "Игра не приняла предмет; сервер сохранит его в мире";
                 return;
             }
 
-            ForgetApprovedPickupReplica(pending, false);
-            _status = "Предмет подобран";
+            // Do not remove the local entity from tracking until the host commits.
+            _network?.SendWorldPickupCommit(
+                new WorldPickupRequest(result.RequestId, pending.NetworkId), true);
+            _status = "Предмет добавлен локально; подтверждение сервера…";
         }
         catch (Exception exception)
         {
+            _pendingLocalPickups.Remove(result.RequestId);
+            _network?.SendWorldPickupCommit(
+                new WorldPickupRequest(result.RequestId, pending.NetworkId), false);
             ForgetApprovedPickupReplica(pending, true);
             _status = "Ошибка штатного подбора: " + exception.GetBaseException().Message;
             Log.LogWarning(_status);
@@ -1045,6 +1054,40 @@ public sealed class Plugin : BaseUnityPlugin
         finally
         {
             _executingApprovedPickup = false;
+        }
+    }
+
+    private void OnWorldPickupCommitted(int peerId, WorldPickupRequest request, bool committed)
+    {
+        if (_network?.IsHost == true)
+        {
+            if (!committed) return;
+            if (_hostPickupables.TryGetValue(request.NetworkId, out Component? hostItem))
+            {
+                _hostPickupables.Remove(request.NetworkId);
+                if (hostItem != null) UnityEngine.Object.Destroy(hostItem.gameObject);
+            }
+            _status = "Подбор предмета подтверждён сервером";
+            return;
+        }
+
+        if (!_pendingLocalPickups.TryGetValue(request.RequestId, out PendingPickup? pending) ||
+            pending.NetworkId != request.NetworkId)
+            return;
+
+        _pendingLocalPickups.Remove(request.RequestId);
+        if (committed)
+        {
+            ForgetApprovedPickupReplica(pending, false);
+            _status = "Предмет подобран";
+        }
+        else
+        {
+            // The game accepted locally but the host rejected the final commit.
+            // Keep the item visible only if the host still has an authoritative copy.
+            ForgetApprovedPickupReplica(pending, true);
+            _status = "Сервер не подтвердил подбор; проверь инвентарь перед повторной попыткой";
+            Log.LogWarning(_status);
         }
     }
 
