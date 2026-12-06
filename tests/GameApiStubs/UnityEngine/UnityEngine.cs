@@ -5,6 +5,7 @@ namespace UnityEngine
     public class Object
     {
         public static void Destroy(Object value) { }
+        public static T Instantiate<T>(T original) where T : Object => original;
         public static Object[] FindObjectsOfType(Type type) => Array.Empty<Object>();
         public int GetInstanceID() => 0;
     }
@@ -13,6 +14,7 @@ namespace UnityEngine
         public Transform transform => null;
         public GameObject gameObject => null;
         public T GetComponent<T>() where T : Component, new() => new T();
+        public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component => Array.Empty<T>();
     }
     public class MonoBehaviour : Component { }
     public class Transform : Component
@@ -21,6 +23,9 @@ namespace UnityEngine
         public Vector3 eulerAngles { get; set; }
         public Vector3 localScale { get; set; }
         public Quaternion rotation { get; set; }
+        public string name { get; set; } = string.Empty;
+        public Transform Find(string childName) => null;
+        public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component => Array.Empty<T>();
     }
     public class GameObject : Object
     {
@@ -28,9 +33,12 @@ namespace UnityEngine
         public Transform transform { get; } = new Transform();
         public GameObject() { }
         public GameObject(string name) { this.name = name; }
+        public void SetActive(bool active) { }
+        public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component => Array.Empty<T>();
         public static GameObject CreatePrimitive(PrimitiveType type) => new GameObject();
         public T GetComponent<T>() where T : Component, new() => new T();
     }
+    public class Animator : Component { }
     public class Collider : Component { public bool enabled { get; set; } }
     public class Renderer : Component { public Material material { get; } = new Material(); }
     public class Material { public Color color { get; set; } }
