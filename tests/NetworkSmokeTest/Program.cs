@@ -13,6 +13,11 @@ bool clientReceivedWorldSnapshot = false;
 bool hostReceivedCreatureSighting = false;
 bool clientReceivedReplicatedEntity = false;
 bool hostReceivedInteractionRequest = false;
+bool hostObservedPeerDeparture = false;
+bool secondClientConnected = false;
+bool secondClientObservedHostLoss = false;
+
+host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
 
 host.RemotePlayerMotionReceived += (id, x, y, z, yaw, vx, vy, vz) =>
 {
@@ -209,5 +214,52 @@ if (!hostReceivedInteractionRequest)
     return 7;
 }
 
-Console.WriteLine("PASS: lobby, pose and velocity relay, world sightings, host-authoritative entity spawn, and client interaction request.");
+client.Stop();
+var disconnectTimer = Stopwatch.StartNew();
+while (disconnectTimer.Elapsed < TimeSpan.FromSeconds(3) && !hostObservedPeerDeparture)
+{
+    host.PollEvents();
+    Thread.Sleep(5);
+}
+if (!hostObservedPeerDeparture)
+{
+    Console.Error.WriteLine("Host did not receive remote player departure.");
+    return 10;
+}
+
+using var secondClient = new LobbyNetwork();
+secondClient.StatusChanged += message =>
+{
+    if (message.StartsWith("Connected to host.", StringComparison.Ordinal))
+        secondClientConnected = true;
+};
+secondClient.ConnectionLost += () => secondClientObservedHostLoss = true;
+secondClient.StartClient("127.0.0.1", host.RoomCode);
+var reconnectTimer = Stopwatch.StartNew();
+while (reconnectTimer.Elapsed < TimeSpan.FromSeconds(3) && !secondClientConnected)
+{
+    host.PollEvents();
+    secondClient.PollEvents();
+    Thread.Sleep(5);
+}
+if (!secondClientConnected)
+{
+    Console.Error.WriteLine("Second client could not connect for disconnect test.");
+    return 11;
+}
+
+host.Stop();
+var hostLossTimer = Stopwatch.StartNew();
+while (hostLossTimer.Elapsed < TimeSpan.FromSeconds(3) && !secondClientObservedHostLoss)
+{
+    secondClient.PollEvents();
+    Thread.Sleep(5);
+}
+if (!secondClientObservedHostLoss)
+{
+    Console.Error.WriteLine("Client did not receive host disconnect notification.");
+    return 12;
+}
+
+Console.WriteLine("PASS: lobby, pose/velocity relay, shared sightings, entity spawn/interaction, and disconnect cleanup notifications.");
 return 0;
