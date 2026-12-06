@@ -2,7 +2,7 @@
 
 An independent multiplayer mod prototype for the original Subnautica. The target is **up to 3 players total** (one host and two clients).
 
-This project is being developed from scratch and does not use Nitrox source code.
+This project is being developed from scratch and does not use Nitrox source code. Its networking layer does not depend on Steamworks or Epic Online Services, with a goal of supporting Steam, Epic Games, and standalone installations. Compatibility with every game build has not yet been verified; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## Current status: 0.1.0 - lobby prototype
 
