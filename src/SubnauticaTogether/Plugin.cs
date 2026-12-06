@@ -1472,13 +1472,24 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (bodyTransform == null) return null;
 
+        // Network coordinates describe the Player root, not its visual body
+        // child. Preserve the body's local offset/rotation under a separate root
+        // so the remote model lines up with the host's actual player transform.
+        Vector3 bodyLocalPosition = bodyTransform.localPosition;
+        Quaternion bodyLocalRotation = bodyTransform.localRotation;
+        Vector3 bodyLocalScale = bodyTransform.localScale;
+        GameObject avatarRoot = new GameObject("SubnauticaTogether_RemotePlayer_" + playerId);
+        avatarRoot.transform.position = localPlayer.position;
+        avatarRoot.transform.rotation = localPlayer.rotation;
+
         GameObject clone = UnityEngine.Object.Instantiate(bodyTransform.gameObject);
-        clone.name = "SubnauticaTogether_RemotePlayer_" + playerId;
-        // A body cloned from Player.main must be detached from the local player.
-        // Otherwise it remains in the local hierarchy and follows the wrong
-        // transform even though network updates write world-space coordinates.
-        clone.transform.parent = null;
+        clone.name = "RemoteBody";
+        SetParent(clone.transform, avatarRoot.transform);
+        clone.transform.localPosition = bodyLocalPosition;
+        clone.transform.localRotation = bodyLocalRotation;
+        clone.transform.localScale = bodyLocalScale;
         clone.SetActive(true);
+        avatarRoot.SetActive(true);
 
         // Disable cloned colliders so the visual replica cannot interfere with
         // local physics. The Animator and renderers are intentionally preserved.
@@ -1497,9 +1508,9 @@ public sealed class Plugin : BaseUnityPlugin
         foreach (MonoBehaviour behaviour in behaviours)
             if (behaviour != null) behaviour.enabled = false;
 
-        Log.LogInfo("Created detached visual body for remote player " + playerId +
+        Log.LogInfo("Created detached player root for remote player " + playerId +
             " with " + clone.GetComponentsInChildren<Animator>(true).Length + " Animator component(s).");
-        return clone;
+        return avatarRoot;
     }
 
     private void OnConnectionLost()
