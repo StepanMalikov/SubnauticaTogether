@@ -58,10 +58,10 @@ if (inventory.Sequence != 7 || inventory.Capacity != PlayerInventorySnapshot.Max
 }
 var constrainedInventory = new PlayerInventorySnapshot(9, new[]
 {
-    new InventoryStack(0, "Titanium", 1),
-    new InventoryStack(1, "Copper", 1)
-}, 2);
-if (constrainedInventory.Capacity != 2 || constrainedInventory.Stacks.Count != 2)
+    new InventoryStack(0, "LargeLocker", 1, 2, 2)
+}, 4);
+if (constrainedInventory.Capacity != 4 || constrainedInventory.Stacks.Count != 1 ||
+    constrainedInventory.Stacks[0].Area != 4)
 {
     Console.Error.WriteLine("Inventory capacity was not preserved.");
     return 24;
@@ -171,7 +171,8 @@ host.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
         snapshot.Stacks.Count == 2 && snapshot.Stacks[0].TechType == "Titanium" &&
         snapshot.Stacks[1].TechType == "Copper")
         hostStoredClientPrivateInventory = true;
-    if (snapshot.Sequence == 13 && snapshot.Capacity == 2 && snapshot.Stacks.Count == 2)
+    if (snapshot.Sequence == 13 && snapshot.Capacity == 4 && snapshot.Stacks.Count == 1 &&
+        snapshot.Stacks[0].Width == 2 && snapshot.Stacks[0].Height == 2)
         hostStoredFullClientInventory = true;
 };
 host.RemoteAnimationReceived += (id, snapshot) =>
@@ -585,9 +586,8 @@ if (clientPeerId < 0 || !host.CanPeerReceivePickup(clientPeerId))
 
 client.SendLocalPrivateInventorySnapshot(new PlayerInventorySnapshot(13, new[]
 {
-    new InventoryStack(0, "Titanium", 1),
-    new InventoryStack(1, "Copper", 1)
-}, 2));
+    new InventoryStack(0, "LargeLocker", 1, 2, 2)
+}, 4));
 var fullInventoryTimer = Stopwatch.StartNew();
 while (fullInventoryTimer.Elapsed < TimeSpan.FromSeconds(2) && !hostStoredFullClientInventory)
 {
@@ -598,7 +598,7 @@ while (fullInventoryTimer.Elapsed < TimeSpan.FromSeconds(2) && !hostStoredFullCl
 }
 if (!hostStoredFullClientInventory || host.CanPeerReceivePickup(clientPeerId))
 {
-    Console.Error.WriteLine("Host did not reject pickup for a client with a full main inventory grid.");
+    Console.Error.WriteLine("Host did not reject pickup when a 2x2 item occupied all four main inventory cells.");
     return 27;
 }
 
