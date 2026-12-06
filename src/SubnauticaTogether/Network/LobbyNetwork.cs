@@ -64,7 +64,7 @@ internal sealed class LobbyNetwork : IDisposable
         _listener.NetworkReceiveEvent += (peer, reader, deliveryMethod, channel) =>
         {
             // AutoRecycle is enabled on NetManager, so LiteNetLib recycles this reader.
-            string message = reader.GetString();
+            string message = reader.GetString(256);
             if (message.StartsWith("COUNT:", StringComparison.Ordinal))
                 SetStatus($"Connected to host. {message.Substring(6)}/3 players.");
             else if (message == "WELCOME")
