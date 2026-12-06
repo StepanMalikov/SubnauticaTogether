@@ -32,6 +32,8 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketHostPickupResult = 13;
     private const byte PacketClientAnimation = 14;
     private const byte PacketHostAnimation = 15;
+    private const byte PacketClientPickupCommit = 17;
+    private const byte PacketHostPickupCommitted = 18;
     private const byte PacketClientInventorySnapshot = 16;
     private const byte PacketClientAnimationTrigger = 19;
     private const byte PacketHostAnimationTrigger = 20;
@@ -73,6 +75,7 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<int, PlayerAnimationTriggerEvent>? RemoteAnimationTriggerReceived;
     public event Action<int, WorldPickupRequest>? WorldPickupRequested;
     public event Action<WorldPickupResult>? WorldPickupResultReceived;
+    public event Action<int, WorldPickupRequest, bool>? WorldPickupCommitted;
 
     public LobbyNetwork()
     {
@@ -309,6 +312,59 @@ public sealed class LobbyNetwork : IDisposable
                                           : techTypeId == -1 && amount == 0))
                                 WorldPickupResultReceived?.Invoke(
                                     new WorldPickupResult(requestId, networkId, accepted, techTypeId, amount));
+                        }
+                        break;
+
+                    case PacketClientPickupCommit:
+                        if (_isHost)
+                        {
+                            ulong requestId = reader.GetULong();
+                            ulong networkId = reader.GetULong();
+                            bool succeeded = reader.GetBool();
+                            var request = new WorldPickupRequest(requestId, networkId);
+                            bool committed = false;
+                            if (requestId != 0 && networkId != 0 &&
+                                _pendingPickupClaims.TryGetValue(networkId, out PickupClaim claim) &&
+                                claim.PeerId == peer.Id && claim.RequestId == requestId)
+                            {
+                                if (succeeded &&
+                                    _authoritativeEntities.TryGetValue(networkId, out ReplicatedEntityState? item) &&
+                                    item.Kind == ReplicatedEntityKind.Item && item.Sequence < uint.MaxValue)
+                                {
+                                    _pendingPickupClaims.Remove(networkId);
+                                    var despawn = new ReplicatedEntityState(item.NetworkId, item.Kind,
+                                        ReplicatedEntityOperation.Despawn, item.Sequence + 1,
+                                        item.X, item.Y, item.Z, item.Yaw, item.Pitch, item.Roll,
+                                        0f, 0f, 0f, 0, 0, item.Payload);
+                                    PublishEntityState(despawn);
+                                    committed = true;
+                                    WorldPickupCommitted?.Invoke(peer.Id, request, true);
+                                }
+                                else
+                                {
+                                    _pendingPickupClaims.Remove(networkId);
+                                    ReleasePickupReservation(peer.Id);
+                                    WorldPickupCommitted?.Invoke(peer.Id, request, false);
+                                }
+                            }
+                            var response = new NetDataWriter();
+                            response.Put(PacketHostPickupCommitted);
+                            response.Put(requestId);
+                            response.Put(networkId);
+                            response.Put(committed);
+                            peer.Send(response, DeliveryMethod.ReliableOrdered);
+                        }
+                        break;
+
+                    case PacketHostPickupCommitted:
+                        if (!_isHost)
+                        {
+                            ulong requestId = reader.GetULong();
+                            ulong networkId = reader.GetULong();
+                            bool committed = reader.GetBool();
+                            if (requestId != 0 && networkId != 0)
+                                WorldPickupCommitted?.Invoke(-1,
+                                    new WorldPickupRequest(requestId, networkId), committed);
                         }
                         break;
 
@@ -803,6 +859,10 @@ public sealed class LobbyNetwork : IDisposable
     /// ownership and the actual Pickupable object. Accepted grants are sent only
     /// to the requesting peer; item type/count are never client supplied.
     /// </summary>
+    /// <summary>
+    /// First phase: validate the host-side pickup and reserve capacity, but do not
+    /// despawn the world item. The client must execute the native pickup and ACK.
+    /// </summary>
     public bool CompleteWorldPickupRequest(int peerId, WorldPickupRequest request,
         bool accepted, int techTypeId = -1, int amount = 0)
     {
@@ -813,17 +873,9 @@ public sealed class LobbyNetwork : IDisposable
             item.Kind != ReplicatedEntityKind.Item)
             return false;
 
-        if (accepted && !CanPeerReceivePickup(peerId))
-        {
+        if (accepted && (!CanPeerReceivePickup(peerId) || techTypeId < 0 ||
+            amount <= 0 || amount > 255 || item.Sequence == uint.MaxValue))
             accepted = false;
-            techTypeId = -1;
-            amount = 0;
-        }
-        if (accepted && (techTypeId < 0 || amount <= 0 || amount > 255))
-        {
-            _pendingPickupClaims.Remove(request.NetworkId);
-            return false;
-        }
 
         NetPeer? recipient = null;
         foreach (NetPeer peer in _manager.ConnectedPeerList)
@@ -836,20 +888,9 @@ public sealed class LobbyNetwork : IDisposable
 
         if (accepted)
         {
-            if (item.Sequence == uint.MaxValue)
-            {
-                _pendingPickupClaims.Remove(request.NetworkId);
-                return false;
-            }
             _pendingInventoryReservations[peerId] =
                 (_pendingInventoryReservations.TryGetValue(peerId, out int existingReservations)
                     ? existingReservations : 0) + amount;
-            _pendingPickupClaims.Remove(request.NetworkId);
-            var despawn = new ReplicatedEntityState(item.NetworkId, item.Kind,
-                ReplicatedEntityOperation.Despawn, item.Sequence + 1,
-                item.X, item.Y, item.Z, item.Yaw, item.Pitch, item.Roll,
-                0f, 0f, 0f, 0, 0, item.Payload);
-            PublishEntityState(despawn);
         }
         else
         {
@@ -859,6 +900,26 @@ public sealed class LobbyNetwork : IDisposable
         SendPickupResult(recipient, request.RequestId, request.NetworkId,
             accepted, accepted ? techTypeId : -1, accepted ? amount : 0);
         return true;
+    }
+
+    /// <summary>Client acknowledges whether the native game accepted the item.</summary>
+    public void SendWorldPickupCommit(WorldPickupRequest request, bool succeeded)
+    {
+        if (_isHost || _manager == null || request == null) return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketClientPickupCommit);
+        writer.Put(request.RequestId);
+        writer.Put(request.NetworkId);
+        writer.Put(succeeded);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private void ReleasePickupReservation(int peerId)
+    {
+        if (!_pendingInventoryReservations.TryGetValue(peerId, out int reserved)) return;
+        if (reserved <= 1) _pendingInventoryReservations.Remove(peerId);
+        else _pendingInventoryReservations[peerId] = reserved - 1;
     }
 
     private static void SendPickupResult(NetPeer recipient, ulong requestId,
