@@ -164,6 +164,9 @@ bool secondPickupRequestSent = false;
 bool inventoryActionSent = false;
 bool invalidInventoryActionSent = false;
 int acceptedInventoryActionCount = 0;
+bool worldDropRequestSent = false;
+bool duplicateWorldDropRequestSent = false;
+int acceptedWorldDropCount = 0;
 
 host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
 host.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
@@ -346,6 +349,17 @@ host.InventoryActionRequested += (peerId, request) =>
     }
 };
 
+host.WorldDropRequested += (peerId, request) =>
+{
+    if (peerId >= 0 && request.RequestId == 1 &&
+        request.TechType == "Titanium" &&
+        Math.Abs(request.X - 2f) < 0.01f &&
+        Math.Abs(request.Y - 3f) < 0.01f &&
+        Math.Abs(request.Z - 4f) < 0.01f &&
+        host.TryConsumePeerInventoryItem(peerId, request.TechType))
+        acceptedWorldDropCount++;
+};
+
 host.ClientWorldSightingsReceived += (ownerId, sightings) =>
 {
     if (ownerId < 0) return;
@@ -463,6 +477,19 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         client.SendInventoryActionRequest(new InventoryActionRequest(
             InventoryAction.Drop, 6, -1, "Titanium", 1));
         invalidInventoryActionSent = true;
+    }
+
+    if (clientReceivedPrivateInventory && !worldDropRequestSent)
+    {
+        client.SendWorldDropRequest(new WorldDropRequest(1, "Titanium", 2f, 3f, 4f, 90f));
+        worldDropRequestSent = true;
+    }
+
+    if (worldDropRequestSent && !duplicateWorldDropRequestSent)
+    {
+        // Reusing a request ID must not consume a second copy.
+        client.SendWorldDropRequest(new WorldDropRequest(1, "Titanium", 2f, 3f, 4f, 90f));
+        duplicateWorldDropRequestSent = true;
     }
 
     if (clientConnected && !pickupEntityPublished)
@@ -608,6 +635,12 @@ if (acceptedInventoryActionCount != 1 || !invalidInventoryActionSent)
 {
     Console.Error.WriteLine("Host did not enforce owner snapshot slot/TechType validation for inventory actions.");
     return 32;
+}
+
+if (acceptedWorldDropCount != 1 || !duplicateWorldDropRequestSent)
+{
+    Console.Error.WriteLine("Host did not validate and deduplicate the world drop request.");
+    return 33;
 }
 
 if (clientPeerId < 0 || !host.CanPeerReceivePickup(clientPeerId))
