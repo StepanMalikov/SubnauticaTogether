@@ -38,7 +38,8 @@ public sealed class LobbyNetwork : IDisposable
     private readonly Dictionary<ulong, ReplicatedEntityState> _authoritativeEntities =
         new Dictionary<ulong, ReplicatedEntityState>();
     private readonly Dictionary<int, PlayerInventorySnapshot> _playerInventories = new Dictionary<int, PlayerInventorySnapshot>();
-    private readonly HashSet<ulong> _pendingPickupClaims = new HashSet<ulong>();
+    private readonly Dictionary<ulong, PickupClaim> _pendingPickupClaims =
+        new Dictionary<ulong, PickupClaim>();
     private readonly Dictionary<int, ulong> _lastPickupRequestIds = new Dictionary<int, ulong>();
     private NetManager? _manager;
     private bool _isHost;
@@ -99,6 +100,10 @@ public sealed class LobbyNetwork : IDisposable
             _remoteWorldSightings.Remove(peer.Id);
             _playerInventories.Remove(peer.Id);
             _lastPickupRequestIds.Remove(peer.Id);
+            var abandonedClaims = new List<ulong>();
+            foreach (KeyValuePair<ulong, PickupClaim> claim in _pendingPickupClaims)
+                if (claim.Value.PeerId == peer.Id) abandonedClaims.Add(claim.Key);
+            foreach (ulong networkId in abandonedClaims) _pendingPickupClaims.Remove(networkId);
             SetStatus($"Player left: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
             {
@@ -242,19 +247,26 @@ public sealed class LobbyNetwork : IDisposable
                             if (requestId == 0 || networkId == 0 ||
                                 !_authoritativeEntities.TryGetValue(networkId, out ReplicatedEntityState? item) ||
                                 item.Kind != ReplicatedEntityKind.Item ||
-                                _pendingPickupClaims.Contains(networkId))
+                                _pendingPickupClaims.ContainsKey(networkId))
                                 break;
 
                             if (_lastPickupRequestIds.TryGetValue(peer.Id, out ulong lastRequestId) &&
                                 requestId <= lastRequestId)
                                 break;
                             _lastPickupRequestIds[peer.Id] = requestId;
-                            _pendingPickupClaims.Add(networkId);
+                            _pendingPickupClaims[networkId] = new PickupClaim(peer.Id, requestId);
                             Action<int, WorldPickupRequest>? pickupHandler = WorldPickupRequested;
                             if (pickupHandler == null)
                                 _pendingPickupClaims.Remove(networkId);
                             else
-                                pickupHandler.Invoke(peer.Id, new WorldPickupRequest(requestId, networkId));
+                            {
+                                try { pickupHandler.Invoke(peer.Id, new WorldPickupRequest(requestId, networkId)); }
+                                catch
+                                {
+                                    _pendingPickupClaims.Remove(networkId);
+                                    throw;
+                                }
+                            }
                         }
                         break;
 
@@ -509,7 +521,8 @@ public sealed class LobbyNetwork : IDisposable
         bool accepted, int techTypeId = -1, int amount = 0)
     {
         if (!_isHost || _manager == null || request == null ||
-            !_pendingPickupClaims.Contains(request.NetworkId) ||
+            !_pendingPickupClaims.TryGetValue(request.NetworkId, out PickupClaim claim) ||
+            claim.PeerId != peerId || claim.RequestId != request.RequestId ||
             !_authoritativeEntities.TryGetValue(request.NetworkId, out ReplicatedEntityState? item) ||
             item.Kind != ReplicatedEntityKind.Item)
             return false;
@@ -791,6 +804,13 @@ public sealed class LobbyNetwork : IDisposable
         writer.Put(CurrentPlayerCount);
         foreach (NetPeer peer in _manager.ConnectedPeerList)
             peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private readonly struct PickupClaim
+    {
+        public int PeerId { get; }
+        public ulong RequestId { get; }
+        public PickupClaim(int peerId, ulong requestId) { PeerId = peerId; RequestId = requestId; }
     }
 
     private void SetStatus(string message) => StatusChanged?.Invoke(message);
