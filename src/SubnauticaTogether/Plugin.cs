@@ -66,6 +66,7 @@ public sealed class Plugin : BaseUnityPlugin
     private readonly List<GameObject> _nativeMainPage = new List<GameObject>();
     private readonly List<GameObject> _nativeHostPage = new List<GameObject>();
     private readonly List<GameObject> _nativeJoinPage = new List<GameObject>();
+    private readonly Dictionary<GameObject, Action> _nativeButtonFallbacks = new Dictionary<GameObject, Action>();
     private GameObject? _nativeMainStatus;
     private GameObject? _nativeHostStatus;
     private GameObject? _nativeJoinStatus;
@@ -98,6 +99,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void Update()
     {
         _network?.PollEvents();
+        ProcessNativeButtonFallbackClicks();
         RefreshNativeMenuStatus();
 
         // Discover the exact main-menu API and live hierarchy in this game build.
@@ -391,6 +393,7 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         _nativeMenuButtons = buttonsRoot;
+        _nativeButtonFallbacks.Clear();
         _nativeOriginalButtons.Clear();
         for (int i = buttonsRoot.childCount - 1; i >= 0; i--)
         {
@@ -533,10 +536,11 @@ public sealed class Plugin : BaseUnityPlugin
         if (rect != null) SetMember(rect, "sizeDelta", new Vector2(320f, 52f));
         SetNativeButtonText(button, label);
 
-        // This is a clone of the actual working primary menu button, not a
-        // SavedGames/NewGame row nested under a ScrollRect viewport.
-        // Keep it active and bind the Button component on its root object.
-        BindNativeButton(button, callback);
+        // Clear any prefab listeners, then use a rectangle-based pointer fallback
+        // for the action itself. The Subnautica menu has rendered cloned buttons
+        // that sometimes never receive EventSystem click events.
+        BindNativeButton(button, null);
+        _nativeButtonFallbacks[button] = callback;
         EnableNativeUiInteraction(button);
         button.SetActive(true);
         Log.LogInfo("Created native multiplayer control " + name +
@@ -942,6 +946,76 @@ public sealed class Plugin : BaseUnityPlugin
         catch (Exception exception)
         {
             Log.LogWarning("Could not bind native menu button " + buttonObject.name + ": " + exception.Message);
+        }
+    }
+
+    private void ProcessNativeButtonFallbackClicks()
+    {
+        if (_nativeButtonFallbacks.Count == 0) return;
+
+        Type? inputType = FindGameType("UnityEngine.Input");
+        Type? rectUtilityType = FindGameType("UnityEngine.RectTransformUtility");
+        Type? rectTransformType = FindGameType("UnityEngine.RectTransform");
+        if (inputType == null || rectUtilityType == null || rectTransformType == null) return;
+
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        MethodInfo? getMouseButtonDown = inputType.GetMethod("GetMouseButtonDown",
+            flags, null, new[] { typeof(int) }, null);
+        if (getMouseButtonDown == null) return;
+
+        bool clicked;
+        object? pointerPosition;
+        try
+        {
+            clicked = Convert.ToBoolean(getMouseButtonDown.Invoke(null, new object[] { 0 }));
+            if (!clicked) return;
+            pointerPosition = inputType.GetProperty("mousePosition", flags)?.GetValue(null, null);
+        }
+        catch { return; }
+        if (pointerPosition == null) return;
+
+        MethodInfo? containsPoint = rectUtilityType.GetMethods(flags).FirstOrDefault(method =>
+        {
+            if (method.Name != "RectangleContainsScreenPoint") return false;
+            ParameterInfo[] parameters = method.GetParameters();
+            return parameters.Length == 3 &&
+                parameters[0].ParameterType == rectTransformType &&
+                parameters[1].ParameterType.IsInstanceOfType(pointerPosition);
+        });
+        if (containsPoint == null) return;
+
+        var callbacks = new List<KeyValuePair<GameObject, Action>>(_nativeButtonFallbacks);
+        foreach (KeyValuePair<GameObject, Action> pair in callbacks)
+        {
+            GameObject button = pair.Key;
+            if (button == null || !Convert.ToBoolean(GetMember(button, "activeInHierarchy"))) continue;
+
+            Component? rect = GetComponentByType(button, rectTransformType);
+            if (rect == null) continue;
+            object? canvasCamera = null;
+            Transform? cursor = button.transform;
+            Type? canvasType = FindGameType("UnityEngine.Canvas");
+            while (cursor != null && canvasCamera == null)
+            {
+                Component? canvas = GetComponentByType(cursor.gameObject, canvasType);
+                if (canvas != null) canvasCamera = GetMember(canvas, "worldCamera");
+                cursor = cursor.parent;
+            }
+
+            try
+            {
+                bool hit = Convert.ToBoolean(containsPoint.Invoke(null,
+                    new[] { rect, pointerPosition, canvasCamera }));
+                if (!hit) continue;
+                pair.Value.Invoke();
+                RefreshNativeMenuStatus();
+                return;
+            }
+            catch (Exception exception)
+            {
+                Log.LogWarning("Native menu pointer fallback failed for " +
+                    button.name + ": " + exception.GetBaseException().Message);
+            }
         }
     }
 
