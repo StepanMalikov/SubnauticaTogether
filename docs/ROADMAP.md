@@ -55,6 +55,8 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Clients intercept world-item clicks, ask the host to validate item identity and a 5 m range, then invoke the native pickup handler only after approval
 - [x] Host removes the approved world item and broadcasts its despawn; item markers are included in the shared map
 - [x] Other clients remove the matching local world-item replica after the host-authoritative despawn
+- [x] Add best-effort TechType prefab loading for missing remote item replicas, with a visible marker fallback while loading or when the prefab API is unavailable
+- [ ] Verify native item prefab loading, pickup collision/physics and cleanup in a live two-client game
 - [ ] Verify approved pickup, inventory-full rejection, item-footprint edge cases and duplicate-click races in a live two-client game
 - [x] Hook Inventory / ItemsContainer / Equipment mutation events and send bounded owner-only inventory snapshots to the host
 - [x] Report main-grid capacity and per-item width/height; host rejects pickups when reported occupied-cell area leaves no room
