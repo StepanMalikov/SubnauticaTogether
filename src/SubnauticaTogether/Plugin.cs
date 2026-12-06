@@ -689,8 +689,8 @@ public sealed class Plugin : BaseUnityPlugin
             if (slot < 0 || slot >= PlayerInventorySnapshot.MaximumSlots)
                 continue;
 
-            int itemWidth = useGridPosition ? ReadPositiveInt(item, "width", 1) : 1;
-            int itemHeight = useGridPosition ? ReadPositiveInt(item, "height", 1) : 1;
+            int itemWidth = useGridPosition ? Math.Min(8, ReadPositiveInt(item, "width", 1)) : 1;
+            int itemHeight = useGridPosition ? Math.Min(8, ReadPositiveInt(item, "height", 1)) : 1;
             occupiedSlots.Add(slot);
             stacks.Add(new InventoryStack(slot, techType, 1, itemWidth, itemHeight));
         }
