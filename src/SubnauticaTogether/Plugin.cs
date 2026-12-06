@@ -137,9 +137,9 @@ public sealed class Plugin : BaseUnityPlugin
             }
         }
 
-        // Emit a one-time API map from the actual installed game build. This is
-        // diagnostic only: no inventory mutation is attempted until signatures
-        // and runtime behavior have been verified against this build.
+        // Emit a one-time API map from the actual installed game build.
+        // Inventory mutations are now observed through the verified runtime hooks;
+        // this dump remains diagnostic and does not change game state.
         if (!_inventoryApiDumped && Time.unscaledTime >= _nextInventoryApiCheck)
         {
             _nextInventoryApiCheck = Time.unscaledTime + 2f;
@@ -1645,6 +1645,7 @@ public sealed class Plugin : BaseUnityPlugin
                 bool hit = Convert.ToBoolean(containsPoint.Invoke(null,
                     new[] { rect, pointer2D, canvasCamera }));
                 if (!hit) continue;
+                Log.LogInfo("Native menu mouse fallback activated: " + button.name);
                 pair.Value.Invoke();
                 RefreshNativeMenuStatus();
                 return;
