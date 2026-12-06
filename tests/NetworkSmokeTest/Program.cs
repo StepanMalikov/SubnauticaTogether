@@ -38,6 +38,11 @@ bool clientReceivedWorldSnapshot = false;
 bool hostReceivedCreatureSighting = false;
 bool clientReceivedReplicatedEntity = false;
 bool hostReceivedInteractionRequest = false;
+bool hostReceivedPickupRequest = false;
+bool clientReceivedPickupGrant = false;
+bool clientReceivedPickupDespawn = false;
+bool pickupEntitySpawned = false;
+bool pickupRequestSent = false;
 bool hostObservedPeerDeparture = false;
 bool secondClientConnected = false;
 bool secondClientObservedHostLoss = false;
@@ -86,6 +91,31 @@ client.EntityStateReceived += state =>
         state.AnimationState == 3 &&
         state.Payload == "swimming")
         clientReceivedReplicatedEntity = true;
+    if (state.NetworkId == 0x1122334455667788UL &&
+        state.Kind == ReplicatedEntityKind.Item &&
+        state.Operation == ReplicatedEntityOperation.Spawn)
+        pickupEntitySpawned = true;
+    if (state.NetworkId == 0x1122334455667788UL &&
+        state.Kind == ReplicatedEntityKind.Item &&
+        state.Operation == ReplicatedEntityOperation.Despawn)
+        clientReceivedPickupDespawn = true;
+};
+
+client.WorldPickupResultReceived += result =>
+{
+    if (result.RequestId == 1 && result.NetworkId == 0x1122334455667788UL &&
+        result.Accepted && result.TechTypeId == 123 && result.Amount == 1)
+        clientReceivedPickupGrant = true;
+};
+
+host.WorldPickupRequested += (peerId, request) =>
+{
+    if (peerId >= 0 && request.RequestId == 1 &&
+        request.NetworkId == 0x1122334455667788UL)
+    {
+        hostReceivedPickupRequest = host.CompleteWorldPickupRequest(
+            peerId, request, true, 123, 1);
+    }
 };
 
 host.EntityInteractionRequested += (peerId, request) =>
@@ -134,6 +164,7 @@ bool clientSightingsSent = false;
 bool worldSnapshotSent = false;
 bool entityStateSent = false;
 bool interactionSent = false;
+bool pickupEntityPublished = false;
 
 while (timer.Elapsed < TimeSpan.FromSeconds(8))
 {
@@ -146,6 +177,20 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
             0xAABBCCDDUL, ReplicatedEntityKind.Creature, ReplicatedEntityOperation.Spawn, 1,
             1f, 2f, 3f, 45f, 0f, 0f, 0f, 0f, 0f, 3, 0, "swimming"));
         entityStateSent = true;
+    }
+
+    if (clientConnected && !pickupEntityPublished)
+    {
+        host.PublishEntityState(new ReplicatedEntityState(
+            0x1122334455667788UL, ReplicatedEntityKind.Item, ReplicatedEntityOperation.Spawn, 1,
+            4f, 5f, 6f, 0f, 0f, 0f, 0f, 0f, 0f, 0, 0, "test-pickup"));
+        pickupEntityPublished = true;
+    }
+
+    if (pickupEntitySpawned && !pickupRequestSent)
+    {
+        client.SendWorldPickupRequest(new WorldPickupRequest(1, 0x1122334455667788UL));
+        pickupRequestSent = true;
     }
 
     if (clientConnected && !interactionSent)
@@ -185,7 +230,10 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         hostPoseSent = true;
     }
 
-    if (hostReceivedClientPose && hostReceivedClientMotion && clientReceivedHostPose && clientReceivedHostMotion && clientReceivedWorldSnapshot && hostReceivedCreatureSighting && clientReceivedReplicatedEntity && hostReceivedInteractionRequest)
+    if (hostReceivedClientPose && hostReceivedClientMotion && clientReceivedHostPose &&
+        clientReceivedHostMotion && clientReceivedWorldSnapshot && hostReceivedCreatureSighting &&
+        clientReceivedReplicatedEntity && hostReceivedInteractionRequest &&
+        hostReceivedPickupRequest && clientReceivedPickupGrant && clientReceivedPickupDespawn)
         break;
 
     Thread.Sleep(5);
@@ -239,6 +287,12 @@ if (!hostReceivedInteractionRequest)
     return 7;
 }
 
+if (!hostReceivedPickupRequest || !clientReceivedPickupGrant || !clientReceivedPickupDespawn)
+{
+    Console.Error.WriteLine("Owner-only host-validated pickup request/grant/despawn flow failed.");
+    return 15;
+}
+
 client.Stop();
 var disconnectTimer = Stopwatch.StartNew();
 while (disconnectTimer.Elapsed < TimeSpan.FromSeconds(3) && !hostObservedPeerDeparture)
@@ -286,5 +340,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, shared sightings, stable world entity IDs/spawn/state/despawn, entity interaction, and disconnect cleanup.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, shared sightings, entity interaction, owner-only pickup grant, pickup despawn, and disconnect cleanup.");
 return 0;
