@@ -26,8 +26,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Restore solution
-        run: dotnet restore .\SubnauticaTogether.sln
+      - name: Restore plugin and compile-only game API stubs
+        run: dotnet restore .\src\SubnauticaTogether\SubnauticaTogether.csproj -p:UseGameStubs=true
 
       - name: Build plugin against compile-only game API stubs
         run: dotnet build .\src\SubnauticaTogether\SubnauticaTogether.csproj --configuration Release --no-restore -p:UseGameStubs=true
