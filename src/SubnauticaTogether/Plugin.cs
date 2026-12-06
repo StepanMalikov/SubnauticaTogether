@@ -770,6 +770,7 @@ public sealed class Plugin : BaseUnityPlugin
             !_remotePlayerPositions.TryGetValue(peerId, out Vector3 playerPosition) ||
             !_remotePlayerPositionTimes.TryGetValue(peerId, out float poseTime) ||
             Time.unscaledTime - poseTime > 1f ||
+            !_network.CanPeerReceivePickup(peerId) ||
             !TryReadPickupable(component, out string techName, out int techTypeId, out bool canPickup) ||
             !canPickup ||
             !_replicatedWorldEntities.TryGetValue(request.NetworkId, out ReplicatedEntityState? state) ||
