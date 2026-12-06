@@ -203,7 +203,7 @@ public sealed class LobbyNetwork : IDisposable
             writer.Put(yaw);
 
             foreach (NetPeer peer in _manager.ConnectedPeerList)
-                peer.Send(writer, DeliveryMethod.Unreliable);
+                peer.Send(writer, DeliveryMethod.Sequenced);
         }
         else
         {
@@ -214,7 +214,7 @@ public sealed class LobbyNetwork : IDisposable
             writer.Put(yaw);
 
             foreach (NetPeer peer in _manager.ConnectedPeerList)
-                peer.Send(writer, DeliveryMethod.Unreliable);
+                peer.Send(writer, DeliveryMethod.Sequenced);
         }
     }
 
@@ -234,7 +234,7 @@ public sealed class LobbyNetwork : IDisposable
         foreach (NetPeer peer in _manager.ConnectedPeerList)
         {
             if (peer.Id != source.Id)
-                peer.Send(writer, DeliveryMethod.Unreliable);
+                peer.Send(writer, DeliveryMethod.Sequenced);
         }
     }
 
