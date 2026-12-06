@@ -5,7 +5,8 @@ namespace SubnauticaTogether.Network;
 public enum WorldObjectKind : byte
 {
     Beacon = 1,
-    Creature = 2
+    Creature = 2,
+    Item = 3
 }
 
 /// <summary>

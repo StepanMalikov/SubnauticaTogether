@@ -46,6 +46,10 @@
       <HintPath>$(ManagedDir)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(ManagedDir)\UnityEngine.AnimationModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <Target Name="ValidateGameReferences" BeforeTargets="ResolveReferences" Condition="'$(UseGameStubs)' != 'true'">
@@ -53,6 +57,7 @@
     <Error Condition="!Exists('$(BepInExDir)\core\BepInEx.dll')" Text="BepInEx.dll not found. Install BepInEx 5 into the Subnautica folder first." />
     <Error Condition="!Exists('$(ManagedDir)\UnityEngine.CoreModule.dll')" Text="UnityEngine.CoreModule.dll not found. Check GameDir." />
     <Error Condition="!Exists('$(ManagedDir)\UnityEngine.PhysicsModule.dll')" Text="UnityEngine.PhysicsModule.dll not found. This game build may use an unsupported Unity layout." />
+    <Error Condition="!Exists('$(ManagedDir)\UnityEngine.AnimationModule.dll')" Text="UnityEngine.AnimationModule.dll not found. Check the Subnautica Managed folder." />
   </Target>
 
   <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(GameDir)' != '' and Exists('$(BepInExDir)\core\BepInEx.dll')">
