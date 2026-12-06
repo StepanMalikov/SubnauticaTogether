@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -465,7 +466,16 @@ public sealed class Plugin : BaseUnityPlugin
             if (oldButton != null) Destroy(oldButton);
         }
 
-        object? input = clone.AddComponent(inputType);
+        object? input = null;
+        try
+        {
+            MethodInfo? addComponent = typeof(GameObject).GetMethod("AddComponent", new[] { typeof(Type) });
+            input = addComponent?.Invoke(clone, new object[] { inputType });
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not create native text input " + name + ": " + exception.Message);
+        }
         if (input == null) return null;
         Type? textType = FindGameType("TMPro.TextMeshProUGUI");
         Component? textComponent = textType == null ? null : GetComponentsInChildren(clone, textType).FirstOrDefault();
