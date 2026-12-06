@@ -720,10 +720,37 @@ public sealed class Plugin : BaseUnityPlugin
         ulong requestId = ++_nextPickupRequestId;
         if (requestId == 0) requestId = ++_nextPickupRequestId;
         var request = new WorldPickupRequest(requestId, match.NetworkId);
-        _pendingLocalPickups[requestId] = new PendingPickup(pickupable, arguments, techTypeId);
+        _pendingLocalPickups[requestId] = new PendingPickup(
+            pickupable, arguments, techTypeId, match.NetworkId);
         _network.SendWorldPickupRequest(request);
         _status = "Проверка подбора предмета сервером…";
         return false;
+    }
+
+    private void RemoveLocalPickupableReplica(ReplicatedEntityState state)
+    {
+        Type? pickupableType = FindGameType("Pickupable");
+        if (pickupableType == null) return;
+        UnityEngine.Object[] found;
+        try { found = UnityEngine.Object.FindObjectsOfType(pickupableType); }
+        catch { return; }
+
+        foreach (UnityEngine.Object item in found)
+        {
+            Component? pickupable = item as Component;
+            if (pickupable == null || pickupable.transform == null ||
+                !TryReadPickupable(pickupable, out string techName, out int techTypeId, out bool canPickup) ||
+                !string.Equals(techName, state.Payload, StringComparison.Ordinal))
+                continue;
+
+            Vector3 position = pickupable.transform.position;
+            float dx = position.x - state.X;
+            float dy = position.y - state.Y;
+            float dz = position.z - state.Z;
+            if (dx * dx + dy * dy + dz * dz > 6.25f) continue;
+            UnityEngine.Object.Destroy(pickupable.gameObject);
+            return;
+        }
     }
 
     private void OnWorldPickupRequested(int peerId, WorldPickupRequest request)
@@ -1830,6 +1857,12 @@ public sealed class Plugin : BaseUnityPlugin
         {
             _replicatedWorldEntities.Remove(state.NetworkId);
             _hostPickupables.Remove(state.NetworkId);
+            if (_network?.IsHost != true)
+            {
+                bool pickupPending = _pendingLocalPickups.Values.Any(pending =>
+                    pending.NetworkId == state.NetworkId);
+                if (!pickupPending) RemoveLocalPickupableReplica(state);
+            }
             if (_remoteWorldMarkers.TryGetValue(markerKey, out RemoteWorldMarker? oldMarker))
             {
                 if (oldMarker.Transform != null) Destroy(oldMarker.Transform.gameObject);
@@ -2326,12 +2359,14 @@ public sealed class Plugin : BaseUnityPlugin
         public Component Pickupable { get; }
         public object[] Arguments { get; }
         public int TechTypeId { get; }
+        public ulong NetworkId { get; }
 
-        public PendingPickup(Component pickupable, object[] arguments, int techTypeId)
+        public PendingPickup(Component pickupable, object[] arguments, int techTypeId, ulong networkId)
         {
             Pickupable = pickupable;
             Arguments = arguments == null ? Array.Empty<object>() : (object[])arguments.Clone();
             TechTypeId = techTypeId;
+            NetworkId = networkId;
         }
     }
 
