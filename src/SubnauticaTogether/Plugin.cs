@@ -55,13 +55,6 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update()
     {
-        // Use BepInEx input abstraction for compatibility with Unity input backends.
-        if (_toggleWindowKey.Value.IsDown())
-        {
-            _windowOpen = !_windowOpen;
-            Log.LogInfo($"Multiplayer window toggled: {_windowOpen}");
-        }
-
         _network?.PollEvents();
 
         if (_localPlayer == null && Time.unscaledTime >= _nextPlayerLookup)
