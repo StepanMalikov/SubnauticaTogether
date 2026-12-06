@@ -1,5 +1,30 @@
 using System.Diagnostics;
+using System.Collections.Generic;
 using SubnauticaTogether.Network;
+
+var worldTracker = new WorldEntityTracker();
+var worldSpawn = worldTracker.Observe(-42, ReplicatedEntityKind.Creature, "Reefback",
+    10f, 20f, 30f, 45f);
+var worldUpdate = worldTracker.Observe(-42, ReplicatedEntityKind.Creature, "Reefback",
+    11f, 20f, 30f, 50f);
+if (worldSpawn.Operation != ReplicatedEntityOperation.Spawn ||
+    worldUpdate.Operation != ReplicatedEntityOperation.State ||
+    worldSpawn.NetworkId != worldUpdate.NetworkId ||
+    worldUpdate.Sequence <= worldSpawn.Sequence)
+{
+    Console.Error.WriteLine("World tracker did not preserve stable identity and monotonic sequence.");
+    return 13;
+}
+var worldDespawns = worldTracker.CompleteScan(new HashSet<int>());
+if (worldDespawns.Count != 1 ||
+    worldDespawns[0].NetworkId != worldSpawn.NetworkId ||
+    worldDespawns[0].Operation != ReplicatedEntityOperation.Despawn ||
+    worldDespawns[0].Sequence <= worldUpdate.Sequence ||
+    worldTracker.Count != 0)
+{
+    Console.Error.WriteLine("World tracker did not produce a valid despawn after a complete scan.");
+    return 14;
+}
 
 using var host = new LobbyNetwork();
 using var client = new LobbyNetwork();
@@ -261,5 +286,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, shared sightings, entity spawn/interaction, and disconnect cleanup notifications.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, shared sightings, stable world entity IDs/spawn/state/despawn, entity interaction, and disconnect cleanup.");
 return 0;
