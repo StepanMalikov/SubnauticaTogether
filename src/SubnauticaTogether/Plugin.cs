@@ -735,6 +735,8 @@ public sealed class Plugin : BaseUnityPlugin
         try { found = UnityEngine.Object.FindObjectsOfType(pickupableType); }
         catch { return; }
 
+        Component? nearest = null;
+        float nearestDistanceSquared = 2.25f;
         foreach (UnityEngine.Object item in found)
         {
             Component? pickupable = item as Component;
@@ -747,10 +749,15 @@ public sealed class Plugin : BaseUnityPlugin
             float dx = position.x - state.X;
             float dy = position.y - state.Y;
             float dz = position.z - state.Z;
-            if (dx * dx + dy * dy + dz * dz > 6.25f) continue;
-            UnityEngine.Object.Destroy(pickupable.gameObject);
-            return;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared < nearestDistanceSquared)
+            {
+                nearestDistanceSquared = distanceSquared;
+                nearest = pickupable;
+            }
         }
+        if (nearest != null)
+            UnityEngine.Object.Destroy(nearest.gameObject);
     }
 
     private void OnWorldPickupRequested(int peerId, WorldPickupRequest request)
@@ -796,6 +803,11 @@ public sealed class Plugin : BaseUnityPlugin
         if (!result.Accepted)
         {
             _status = "Сервер отклонил подбор предмета";
+            return;
+        }
+        if (result.TechTypeId != pending.TechTypeId || result.Amount != 1)
+        {
+            _status = "Сервер вернул несовпадающий предмет";
             return;
         }
 
