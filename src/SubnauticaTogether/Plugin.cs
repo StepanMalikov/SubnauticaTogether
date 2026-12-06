@@ -492,7 +492,8 @@ public sealed class Plugin : BaseUnityPlugin
         if (equipment != null && stacks.Count < PlayerInventorySnapshot.MaximumStacks)
             AddInventoryContainerItems(equipment, stacks, occupiedSlots, 1, equipmentOffset, false);
 
-        return new PlayerInventorySnapshot(++_inventorySnapshotSequence, stacks);
+        int mainCapacity = Math.Max(1, Math.Min(PlayerInventorySnapshot.MaximumSlots, width * height));
+        return new PlayerInventorySnapshot(++_inventorySnapshotSequence, stacks, mainCapacity);
     }
 
     private static int ReadPositiveInt(object source, string memberName, int fallback)
