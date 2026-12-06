@@ -1164,7 +1164,39 @@ public sealed class LobbyNetwork : IDisposable
         return true;
     }
 
-    public void PollEvents() => _manager?.PollEvents();
+    public void PollEvents()
+    {
+        _manager?.PollEvents();
+        ExpirePickupClaims();
+    }
+
+    private void ExpirePickupClaims()
+    {
+        if (!_isHost || _pendingPickupClaims.Count == 0) return;
+        long cutoff = DateTime.UtcNow.AddSeconds(-15).Ticks;
+        var expired = new List<KeyValuePair<ulong, PickupClaim>>();
+        foreach (KeyValuePair<ulong, PickupClaim> pair in _pendingPickupClaims)
+            if (pair.Value.CreatedAtUtcTicks <= cutoff) expired.Add(pair);
+
+        foreach (KeyValuePair<ulong, PickupClaim> pair in expired)
+        {
+            _pendingPickupClaims.Remove(pair.Key);
+            ReleasePickupReservation(pair.Value.PeerId);
+            NetPeer? peer = null;
+            if (_manager != null)
+                foreach (NetPeer candidate in _manager.ConnectedPeerList)
+                    if (candidate.Id == pair.Value.PeerId) { peer = candidate; break; }
+            if (peer != null)
+            {
+                var response = new NetDataWriter();
+                response.Put(PacketHostPickupCommitted);
+                response.Put(pair.Value.RequestId);
+                response.Put(pair.Key);
+                response.Put(false);
+                peer.Send(response, DeliveryMethod.ReliableOrdered);
+            }
+        }
+    }
 
     public void Stop()
     {
@@ -1199,7 +1231,13 @@ public sealed class LobbyNetwork : IDisposable
     {
         public int PeerId { get; }
         public ulong RequestId { get; }
-        public PickupClaim(int peerId, ulong requestId) { PeerId = peerId; RequestId = requestId; }
+        public long CreatedAtUtcTicks { get; }
+        public PickupClaim(int peerId, ulong requestId)
+        {
+            PeerId = peerId;
+            RequestId = requestId;
+            CreatedAtUtcTicks = DateTime.UtcNow.Ticks;
+        }
     }
 
     private void SetStatus(string message) => StatusChanged?.Invoke(message);
