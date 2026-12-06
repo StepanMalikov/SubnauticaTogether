@@ -124,6 +124,11 @@ public sealed class LobbyNetwork : IDisposable
                             float z = reader.GetFloat();
                             float yaw = reader.GetFloat();
                             float vx = reader.GetFloat(); float vy = reader.GetFloat(); float vz = reader.GetFloat();
+                            if (!IsValidPose(x, y, z, yaw, vx, vy, vz))
+                            {
+                                SetStatus($"Ignored invalid pose packet from peer {peer.Id}.");
+                                break;
+                            }
                             RemotePoseReceived?.Invoke(peer.Id, x, y, z, yaw);
                             RemotePlayerMotionReceived?.Invoke(peer.Id, x, y, z, yaw, vx, vy, vz);
                             BroadcastRemotePose(peer.Id, x, y, z, yaw, vx, vy, vz, peer);
@@ -139,6 +144,11 @@ public sealed class LobbyNetwork : IDisposable
                             float z = reader.GetFloat();
                             float yaw = reader.GetFloat();
                             float vx = reader.GetFloat(); float vy = reader.GetFloat(); float vz = reader.GetFloat();
+                            if (!IsValidPose(x, y, z, yaw, vx, vy, vz))
+                            {
+                                SetStatus($"Ignored invalid host pose packet for player {playerId}.");
+                                break;
+                            }
                             RemotePoseReceived?.Invoke(playerId, x, y, z, yaw);
                             RemotePlayerMotionReceived?.Invoke(playerId, x, y, z, yaw, vx, vy, vz);
                         }
@@ -524,6 +534,21 @@ public sealed class LobbyNetwork : IDisposable
         writer.Put(playerId);
         foreach (NetPeer peer in _manager.ConnectedPeerList)
             peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private static bool IsValidPose(float x, float y, float z, float yaw,
+        float velocityX, float velocityY, float velocityZ)
+    {
+        static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+        if (!Finite(x) || !Finite(y) || !Finite(z) || !Finite(yaw) ||
+            !Finite(velocityX) || !Finite(velocityY) || !Finite(velocityZ))
+            return false;
+        if (Math.Abs(x) > 100000f || Math.Abs(y) > 100000f || Math.Abs(z) > 100000f ||
+            Math.Abs(yaw) > 360000f)
+            return false;
+        double speedSquared = (double)velocityX * velocityX +
+            (double)velocityY * velocityY + (double)velocityZ * velocityZ;
+        return speedSquared <= 2500.0;
     }
 
     private static bool IsHexCode(string value)
