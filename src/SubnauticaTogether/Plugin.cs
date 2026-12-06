@@ -233,18 +233,54 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (!_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
         {
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = $"SubnauticaTogether_RemotePlayer_{playerId}";
-            body.transform.localScale = new Vector3(0.65f, 0.9f, 0.65f);
-            Collider? collider = body.GetComponent<Collider>();
-            if (collider != null) collider.enabled = false;
-            Renderer? renderer = body.GetComponent<Renderer>();
-            if (renderer != null)
-                renderer.material.color = playerId == -1 ? new Color(0.2f, 0.75f, 1f) : new Color(1f, 0.65f, 0.2f);
+            GameObject? body = CreateRemotePlayerBody(playerId);
+            if (body == null)
+            {
+                Log.LogWarning($"Could not clone Subnautica's original player body for peer {playerId}; refusing to spawn a capsule placeholder.");
+                return;
+            }
             avatar = new RemoteAvatar(body.transform);
             _remotePlayers[playerId] = avatar;
         }
         avatar.SetTarget(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f));
+    }
+
+
+    /// <summary>
+    /// Clones only the game's body child, never the full Player root (which owns
+    /// local camera, input, inventory and survival controllers).
+    /// </summary>
+    private static GameObject? CreateRemotePlayerBody(int playerId)
+    {
+        Transform? localPlayer = FindLocalPlayerTransform();
+        if (localPlayer == null) return null;
+
+        Transform? bodyTransform = localPlayer.Find("body");
+        if (bodyTransform == null)
+        {
+            foreach (Transform child in localPlayer.GetComponentsInChildren<Transform>(true))
+            {
+                if (child != localPlayer && string.Equals(child.name, "body", StringComparison.OrdinalIgnoreCase))
+                {
+                    bodyTransform = child;
+                    break;
+                }
+            }
+        }
+
+        if (bodyTransform == null) return null;
+
+        GameObject clone = UnityEngine.Object.Instantiate(bodyTransform.gameObject);
+        clone.name = "SubnauticaTogether_RemotePlayer_" + playerId;
+        clone.SetActive(true);
+
+        // Disable cloned colliders so the visual replica cannot interfere with
+        // local physics. The Animator and renderers are intentionally preserved.
+        Collider[] colliders = clone.GetComponentsInChildren<Collider>(true);
+        foreach (Collider collider in colliders)
+            if (collider != null) collider.enabled = false;
+
+        return clone;
     }
 
     private void RemoveRemotePlayer(int playerId)
