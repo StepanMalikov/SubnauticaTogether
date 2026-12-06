@@ -31,7 +31,7 @@ Clients send `EntityInteractionRequest` with an entity ID, action ID and bounded
 
 The transport is generic. The following adapters are not implemented yet and must be built and verified against the actual Subnautica assemblies:
 
-1. Player avatar adapter: clone/reuse the game's player model and animator, replicate swim state, speed, tool use, damage and equipment visuals.
+1. Player avatar adapter: finish the current body-clone and basic locomotion-speed prototype; then replicate underwater/swim state, aiming, tool use, damage, equipment visuals and vehicle/subroot attachment.
 2. Creature adapter: stable creature identity, host-owned AI, target/state transitions, health, damage, death, loot and respawn.
 3. Item adapter: world pickup/drop, inventory/container contents, crafting and item ownership.
 4. Construction adapter: base pieces, modules, power, hull integrity, doors, furniture and deconstruction.
@@ -52,11 +52,12 @@ Implemented in the network assembly:
 - Reliable lifecycle delivery and sequenced state delivery
 - Client interaction request transport
 - Host-side entity snapshot replay to late joiners
-- Network smoke-test coverage for spawn-state delivery and interaction requests
+- Network smoke-test coverage for spawn-state delivery, interaction requests and player velocity relay
+- Player pose packets now include estimated velocity; remote Animator receives `move_speed` and `move_speed_x/y/z` values
 
 Not implemented:
-- Game-side creation of original Subnautica models
-- Animator/controller replication
+- Runtime-verified creation and lifecycle of original Subnautica player models
+- Full Animator/controller replication (only basic locomotion speed/axis floats are currently driven from estimated velocity)
 - Actual creature AI/state synchronization
 - Inventory, building, vehicle, save or story synchronization
 - Runtime verification inside Subnautica
