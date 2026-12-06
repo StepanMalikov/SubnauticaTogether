@@ -52,6 +52,8 @@ public sealed class Plugin : BaseUnityPlugin
     private bool _hasLocalPoseSample;
     private bool _inventoryApiDumped;
     private float _nextInventoryApiCheck;
+    private bool _menuApiDumped;
+    private float _nextMenuApiCheck;
 
     private void Awake()
     {
@@ -71,6 +73,21 @@ public sealed class Plugin : BaseUnityPlugin
     private void Update()
     {
         _network?.PollEvents();
+
+        // Discover the exact main-menu API and live hierarchy in this game build.
+        // This is intentionally diagnostic-only until the runtime signatures and
+        // menu lifecycle are known; it avoids injecting a fragile duplicate UI.
+        if (!_menuApiDumped && _localPlayer == null && Time.unscaledTime >= _nextMenuApiCheck)
+        {
+            _nextMenuApiCheck = Time.unscaledTime + 2f;
+            if (FindGameType("MainMenuController") != null ||
+                FindGameType("MainMenuPrimaryOption") != null ||
+                FindGameType("MainMenuGroup") != null)
+            {
+                DumpMainMenuApi();
+                _menuApiDumped = true;
+            }
+        }
 
         // Emit a one-time API map from the actual installed game build. This is
         // diagnostic only: no inventory mutation is attempted until signatures
@@ -210,6 +227,98 @@ public sealed class Plugin : BaseUnityPlugin
             if (type != null) return type;
         }
         return null;
+    }
+
+    private void DumpMainMenuApi()
+    {
+        string[] typeNames =
+        {
+            "MainMenuController", "MainMenuPrimaryOption", "MainMenuGroup",
+            "MainMenuPrimaryOptionsMenu", "StartScreen"
+        };
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+        Log.LogInfo("=== Subnautica main menu API diagnostic: begin ===");
+        foreach (string typeName in typeNames)
+        {
+            Type? type = FindGameType(typeName);
+            if (type == null)
+            {
+                Log.LogWarning("Main menu API type not found: " + typeName);
+                continue;
+            }
+
+            Log.LogInfo("MENU TYPE " + type.FullName + " base=" + type.BaseType?.FullName);
+            foreach (FieldInfo field in type.GetFields(flags))
+                Log.LogInfo("  FIELD " + field.FieldType.FullName + " " + field.Name);
+            foreach (PropertyInfo property in type.GetProperties(flags))
+            {
+                MethodInfo? getter = property.GetGetMethod(true);
+                MethodInfo? setter = property.GetSetMethod(true);
+                Log.LogInfo("  PROPERTY " + property.PropertyType.FullName + " " + property.Name +
+                    " get=" + (getter != null) + " set=" + (setter != null));
+            }
+            foreach (MethodInfo method in type.GetMethods(flags))
+            {
+                if (!method.IsSpecialName)
+                    Log.LogInfo("  METHOD " + method);
+            }
+
+            try
+            {
+                UnityEngine.Object[] instances = UnityEngine.Object.FindObjectsOfType(type);
+                Log.LogInfo("  LIVE INSTANCES " + instances.Length);
+                int logged = 0;
+                foreach (UnityEngine.Object instance in instances)
+                {
+                    Component? component = instance as Component;
+                    if (component == null || component.transform == null) continue;
+                    Log.LogInfo("  INSTANCE " + component.GetType().FullName +
+                        " object=" + component.gameObject.name +
+                        " path=" + GetTransformPath(component.transform));
+                    DumpMenuHierarchy(component.transform, 0, ref logged);
+                    if (logged >= 300) break;
+                }
+            }
+            catch (Exception exception)
+            {
+                Log.LogWarning("Could not inspect live menu instances for " +
+                    typeName + ": " + exception.Message);
+            }
+        }
+        Log.LogInfo("=== Subnautica main menu API diagnostic: end ===");
+    }
+
+    private static string GetTransformPath(Transform transform)
+    {
+        string path = transform.name;
+        Transform? parent = transform.parent;
+        int depth = 0;
+        while (parent != null && depth++ < 12)
+        {
+            path = parent.name + "/" + path;
+            parent = parent.parent;
+        }
+        return path;
+    }
+
+    private void DumpMenuHierarchy(Transform root, int depth, ref int logged)
+    {
+        if (root == null || depth > 5 || logged >= 300) return;
+        string indent = new string(' ', depth * 2);
+        string componentNames = "";
+        Component[] components = root.GetComponents<Component>();
+        foreach (Component component in components)
+        {
+            if (component == null) continue;
+            componentNames += (componentNames.Length == 0 ? "" : ",") +
+                component.GetType().FullName;
+        }
+        Log.LogInfo("  TREE " + indent + root.name + " [" + componentNames + "]");
+        logged++;
+        for (int i = 0; i < root.childCount && logged < 300; i++)
+            DumpMenuHierarchy(root.GetChild(i), depth + 1, ref logged);
     }
 
     private void DumpInventoryApi()
