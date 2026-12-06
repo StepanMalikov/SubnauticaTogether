@@ -1437,9 +1437,9 @@ public sealed class Plugin : BaseUnityPlugin
                             break;
                     }
                 }
-                catch (Exception exception)
+                catch
                 {
-                    Log.LogDebug("Skipped Animator parameter " + parameter.name + ": " + exception.Message);
+                    // Ignore a parameter that the running game's Animator cannot read.
                 }
             }
         }
