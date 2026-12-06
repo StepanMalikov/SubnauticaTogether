@@ -1445,20 +1445,20 @@ public sealed class Plugin : BaseUnityPlugin
         string defaultHostAddress = _hostAddresses.Count == 0 ? string.Empty :
             _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
         _nativeIpInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
-            "ST_HostAddressInput", "IP АДРЕС ХОСТА / СЕРВЕРА", new Vector3(-160f, 275f, 0f));
+            "ST_HostAddressInput", "IP АДРЕС ХОСТА / СЕРВЕРА", new Vector3(24f, 235f, 0f));
         if (_nativeIpInput != null) SetMember(_nativeIpInput, "text", defaultHostAddress);
         _nativeRoomInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
-            "ST_RoomCodeInput", "КОД КОМНАТЫ", new Vector3(-160f, 195f, 0f));
+            "ST_RoomCodeInput", "КОД КОМНАТЫ", new Vector3(24f, 155f, 0f));
 
         CreateRightSideButton(rightSideButtonTemplate.gameObject, panel.transform, "ST_CreateServer",
-            "СОЗДАТЬ СЕРВЕР", StartHostFromNativeMenu, new Vector3(-200f, 115f, 0f));
+            "СОЗДАТЬ СЕРВЕР", StartHostFromNativeMenu, new Vector3(24f, 75f, 0f));
         CreateRightSideButton(rightSideButtonTemplate.gameObject, panel.transform, "ST_JoinServer",
-            "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, new Vector3(-200f, 55f, 0f));
+            "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, new Vector3(24f, 15f, 0f));
         CreateRightSideButton(rightSideButtonTemplate.gameObject, panel.transform, "ST_Disconnect",
-            "ОТКЛЮЧИТЬСЯ", DisconnectFromNativeMenu, new Vector3(-200f, -5f, 0f));
+            "ОТКЛЮЧИТЬСЯ", DisconnectFromNativeMenu, new Vector3(24f, -45f, 0f));
         _nativeRightStatus = textTemplate == null ? null :
             CreateRightSideLabel(textTemplate, panel.transform, "ST_NetworkStatus", _status,
-                new Vector3(-200f, -65f, 0f));
+                new Vector3(24f, -105f, 0f));
 
         // SavedGames can carry a disabled CanvasGroup/raycast state. Restore
         // interaction on the cloned panel and every newly created control.
@@ -1541,10 +1541,13 @@ public sealed class Plugin : BaseUnityPlugin
     {
         Component? rect = GetComponentByType(control, FindGameType("UnityEngine.RectTransform"));
         if (rect == null) return;
-        Vector2 center = new Vector2(0.5f, 0.5f);
-        SetMember(rect, "anchorMin", center);
-        SetMember(rect, "anchorMax", center);
-        SetMember(rect, "pivot", center);
+        // Align controls to the left edge of the right-side content area.
+        // Center anchors made the whole group float in the middle of the screen
+        // on some aspect ratios instead of following the native panel column.
+        Vector2 leftCenter = new Vector2(0.08f, 0.5f);
+        SetMember(rect, "anchorMin", leftCenter);
+        SetMember(rect, "anchorMax", leftCenter);
+        SetMember(rect, "pivot", new Vector2(0f, 0.5f));
         SetMember(rect, "sizeDelta", size);
         SetMember(rect, "anchoredPosition", new Vector2(position.x, position.y));
         SetMember(rect, "localScale", Vector3.one);
