@@ -41,6 +41,7 @@ public sealed class LobbyNetwork : IDisposable
     private readonly Dictionary<ulong, ReplicatedEntityState> _authoritativeEntities =
         new Dictionary<ulong, ReplicatedEntityState>();
     private readonly Dictionary<int, PlayerInventorySnapshot> _playerInventories = new Dictionary<int, PlayerInventorySnapshot>();
+    private readonly Dictionary<int, PlayerInventorySnapshot> _clientReportedInventories = new Dictionary<int, PlayerInventorySnapshot>();
     private readonly Dictionary<int, PlayerAnimationSnapshot> _peerAnimationSnapshots = new Dictionary<int, PlayerAnimationSnapshot>();
     private readonly Dictionary<int, uint> _receivedAnimationSequences = new Dictionary<int, uint>();
     private PlayerAnimationSnapshot? _hostAnimationSnapshot;
@@ -109,6 +110,7 @@ public sealed class LobbyNetwork : IDisposable
         {
             _remoteWorldSightings.Remove(peer.Id);
             _playerInventories.Remove(peer.Id);
+            _clientReportedInventories.Remove(peer.Id);
             _peerAnimationSnapshots.Remove(peer.Id);
             _lastPickupRequestIds.Remove(peer.Id);
             var abandonedClaims = new List<ulong>();
@@ -329,10 +331,10 @@ public sealed class LobbyNetwork : IDisposable
                         if (_isHost)
                         {
                             PlayerInventorySnapshot snapshot = ReadInventorySnapshot(reader);
-                            if (!_playerInventories.TryGetValue(peer.Id, out PlayerInventorySnapshot? previous) ||
+                            if (!_clientReportedInventories.TryGetValue(peer.Id, out PlayerInventorySnapshot? previous) ||
                                 snapshot.Sequence > previous.Sequence)
                             {
-                                _playerInventories[peer.Id] = snapshot;
+                                _clientReportedInventories[peer.Id] = snapshot;
                                 RemotePrivateInventorySnapshotReceived?.Invoke(peer.Id, snapshot);
                             }
                         }
@@ -977,6 +979,7 @@ public sealed class LobbyNetwork : IDisposable
         _remoteWorldSightings.Clear();
         _authoritativeEntities.Clear();
         _playerInventories.Clear();
+        _clientReportedInventories.Clear();
         _peerAnimationSnapshots.Clear();
         _receivedAnimationSequences.Clear();
         _hostAnimationSnapshot = null;
