@@ -11,8 +11,11 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 
 ## Milestone 0.2 - player presence
 - [x] Player position/yaw relay
-- [x] Temporary remote player capsule representations
-- [ ] Replace debug capsules with actual player models and animation
+- [x] Estimate and relay player velocity
+- [x] Replace capsule creation with an attempt to clone the original player body hierarchy
+- [x] Feed basic locomotion speed/axis floats into remote Animator
+- [ ] Verify body clone hierarchy and visible model in a live game
+- [ ] Synchronize underwater/swim state, aiming and tool animations
 
 ## Milestone 0.3 - shared map and creature sightings
 - [x] Versioned-in-code packet types for beacon marker reports and world snapshots
@@ -28,7 +31,8 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Host-authoritative entity state publication
 - [x] Client interaction requests (host must validate before applying)
 - [x] Late-join snapshot replay for tracked entities
-- [ ] Game-side player model and Animator adapter
+- [x] Initial player body clone and basic locomotion Animator adapter (runtime verification pending)
+- [ ] Complete player model and Animator state adapter
 - [ ] Game-side creature AI and lifecycle adapter
 - [ ] Verify spawn/despawn/state reconciliation in a live game session
 
