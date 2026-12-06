@@ -446,7 +446,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private bool HandleNetworkPickupClick(Component pickupable, object[] arguments)
     {
-        if (_network == null || _network.IsHost || string.IsNullOrEmpty(_network.RoomCode))
+        if (_network == null || _network.IsHost || !_network.IsConnected)
             return true;
 
         if (!TryReadPickupable(pickupable, out string techName, out int techTypeId, out bool canPickup))
