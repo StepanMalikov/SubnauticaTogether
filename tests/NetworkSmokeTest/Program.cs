@@ -7,6 +7,35 @@ var inventory = new PlayerInventorySnapshot(7, new[]
     new InventoryStack(0, "Titanium", 3),
     new InventoryStack(4, "Copper", 1)
 });
+var animationSnapshot = new PlayerAnimationSnapshot(3, new[]
+{
+    new PlayerAnimationParameter(0, 101, PlayerAnimationParameterKind.Float, 0.75f, 0, false),
+    new PlayerAnimationParameter(0, 102, PlayerAnimationParameterKind.Integer, 0f, 2, false),
+    new PlayerAnimationParameter(1, 201, PlayerAnimationParameterKind.Boolean, 0f, 0, true)
+});
+if (animationSnapshot.Parameters.Count != 3 ||
+    animationSnapshot.Parameters[0].FloatValue != 0.75f ||
+    animationSnapshot.Parameters[1].IntegerValue != 2 ||
+    !animationSnapshot.Parameters[2].BooleanValue)
+{
+    Console.Error.WriteLine("Player animation snapshot did not preserve typed Animator parameters.");
+    return 20;
+}
+bool duplicateAnimationParameterRejected = false;
+try
+{
+    _ = new PlayerAnimationSnapshot(4, new[]
+    {
+        new PlayerAnimationParameter(0, 7, PlayerAnimationParameterKind.Float, 0.5f, 0, false),
+        new PlayerAnimationParameter(0, 7, PlayerAnimationParameterKind.Float, 0.8f, 0, false)
+    });
+}
+catch (ArgumentException) { duplicateAnimationParameterRejected = true; }
+if (!duplicateAnimationParameterRejected)
+{
+    Console.Error.WriteLine("Player animation snapshot accepted duplicate Animator parameter hashes.");
+    return 21;
+}
 if (inventory.Sequence != 7 || inventory.Stacks.Count != 2 || inventory.Stacks[0].TechType != "Titanium" || inventory.Stacks[1].Slot != 4)
 {
     Console.Error.WriteLine("Private inventory snapshot did not preserve player-local slots and stacks.");
@@ -68,11 +97,32 @@ bool secondClientConnected = false;
 bool secondClientObservedHostLoss = false;
 bool clientReceivedPrivateInventory = false;
 bool secondClientReceivedPrivateInventory = false;
+bool hostReceivedClientAnimation = false;
+bool clientReceivedHostAnimation = false;
+bool secondClientReceivedClientAnimation = false;
 bool secondClientReceivedPickupGrant = false;
 bool secondClientReceivedPickupDespawn = false;
 bool inventoryActionSent = false;
 
 host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
+host.RemoteAnimationReceived += (id, snapshot) =>
+{
+    if (id >= 0 && snapshot.Sequence == animationSnapshot.Sequence &&
+        snapshot.Parameters.Count == 3 && snapshot.Parameters[2].BooleanValue)
+        hostReceivedClientAnimation = true;
+};
+client.RemoteAnimationReceived += (id, snapshot) =>
+{
+    if (id == -1 && snapshot.Sequence == 9 &&
+        snapshot.Parameters.Count == 3 && snapshot.Parameters[0].FloatValue == 0.25f)
+        clientReceivedHostAnimation = true;
+};
+secondClient.RemoteAnimationReceived += (id, snapshot) =>
+{
+    if (id >= 0 && snapshot.Sequence == animationSnapshot.Sequence &&
+        snapshot.Parameters.Count == 3 && snapshot.Parameters[1].IntegerValue == 2)
+        secondClientReceivedClientAnimation = true;
+};
 
 host.RemotePlayerMotionReceived += (id, x, y, z, yaw, vx, vy, vz) =>
 {
@@ -221,12 +271,31 @@ bool worldSnapshotSent = false;
 bool entityStateSent = false;
 bool interactionSent = false;
 bool pickupEntityPublished = false;
+bool clientAnimationSent = false;
+bool hostAnimationSent = false;
 
 while (timer.Elapsed < TimeSpan.FromSeconds(8))
 {
     host.PollEvents();
     client.PollEvents();
     secondClient.PollEvents();
+
+    if (clientConnected && !clientAnimationSent)
+    {
+        client.SendLocalAnimationState(animationSnapshot);
+        clientAnimationSent = true;
+    }
+
+    if (clientConnected && !hostAnimationSent)
+    {
+        host.PublishLocalAnimationState(new PlayerAnimationSnapshot(9, new[]
+        {
+            new PlayerAnimationParameter(0, 101, PlayerAnimationParameterKind.Float, 0.25f, 0, false),
+            new PlayerAnimationParameter(0, 102, PlayerAnimationParameterKind.Integer, 0f, 1, false),
+            new PlayerAnimationParameter(1, 201, PlayerAnimationParameterKind.Boolean, 0f, 0, false)
+        }));
+        hostAnimationSent = true;
+    }
 
     if (clientConnected && !entityStateSent)
     {
@@ -299,7 +368,8 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         clientReceivedReplicatedEntity && hostReceivedInteractionRequest &&
         hostReceivedPickupRequest && clientReceivedPickupGrant && clientReceivedPickupDespawn &&
         secondClientConnected && clientReceivedPrivateInventory && !secondClientReceivedPrivateInventory &&
-        !secondClientReceivedPickupGrant && secondClientReceivedPickupDespawn)
+        !secondClientReceivedPickupGrant && secondClientReceivedPickupDespawn &&
+        hostReceivedClientAnimation && clientReceivedHostAnimation && secondClientReceivedClientAnimation)
         break;
 
     Thread.Sleep(5);
@@ -366,6 +436,12 @@ if (!clientReceivedPrivateInventory || secondClientReceivedPrivateInventory)
     return 19;
 }
 
+if (!hostReceivedClientAnimation || !clientReceivedHostAnimation || !secondClientReceivedClientAnimation)
+{
+    Console.Error.WriteLine("Player Animator parameters were not captured, relayed, or replayed to a late-joining peer.");
+    return 22;
+}
+
 client.Stop();
 var disconnectTimer = Stopwatch.StartNew();
 while (disconnectTimer.Elapsed < TimeSpan.FromSeconds(3) && !hostObservedPeerDeparture)
@@ -405,5 +481,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, private inventory snapshot isolation, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, typed Animator parameter relay and late-join replay, private inventory snapshot isolation, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
 return 0;
