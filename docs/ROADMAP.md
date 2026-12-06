@@ -13,10 +13,11 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [ ] Test two clients joining and leaving
 
 ## Milestone 0.2 - player presence
-- [ ] Assign stable player IDs
+- [x] Assign room-local peer IDs for connected clients
 - [ ] Exchange player names and protocol versions
-- [ ] Spawn remote player representations
-- [ ] Synchronize position and rotation
+- [x] Spawn temporary remote player capsule representations
+- [x] Synchronize position and yaw through the host at 10 updates per second
+- [ ] Replace debug capsules with actual Subnautica player models and animation
 
 ## Milestone 0.3 - world state
 - [ ] Define authoritative host state
