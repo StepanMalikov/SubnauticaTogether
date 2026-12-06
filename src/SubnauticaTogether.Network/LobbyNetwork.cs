@@ -32,6 +32,7 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketHostPickupResult = 13;
     private const byte PacketClientAnimation = 14;
     private const byte PacketHostAnimation = 15;
+    private const byte PacketClientInventorySnapshot = 16;
     private const int MaximumReplicatedEntities = 2048;
 
     private readonly EventBasedNetListener _listener;
@@ -62,6 +63,7 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<int, EntityInteractionRequest>? EntityInteractionRequested;
     public event Action<int, InventoryActionRequest>? InventoryActionRequested;
     public event Action<PlayerInventorySnapshot>? PrivateInventorySnapshotReceived;
+    public event Action<int, PlayerInventorySnapshot>? RemotePrivateInventorySnapshotReceived;
     public event Action<int, PlayerAnimationSnapshot>? RemoteAnimationReceived;
     public event Action<int, WorldPickupRequest>? WorldPickupRequested;
     public event Action<WorldPickupResult>? WorldPickupResultReceived;
@@ -321,6 +323,19 @@ public sealed class LobbyNetwork : IDisposable
                             }
                         }
                         break;
+
+                    case PacketClientInventorySnapshot:
+                        if (_isHost)
+                        {
+                            PlayerInventorySnapshot snapshot = ReadInventorySnapshot(reader);
+                            if (!_playerInventories.TryGetValue(peer.Id, out PlayerInventorySnapshot? previous) ||
+                                snapshot.Sequence > previous.Sequence)
+                            {
+                                _playerInventories[peer.Id] = snapshot;
+                                RemotePrivateInventorySnapshotReceived?.Invoke(peer.Id, snapshot);
+                            }
+                        }
+                        break;
                 }
             }
             catch (Exception exception)
@@ -519,6 +534,21 @@ public sealed class LobbyNetwork : IDisposable
         writer.Put(request.NetworkId);
         writer.Put(request.ActionId);
         writer.Put(request.Payload);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>
+    /// A client sends its own inventory snapshot to the host. The host stores it
+    /// under the sending peer ID and never broadcasts it to other players.
+    /// </summary>
+    public void SendLocalPrivateInventorySnapshot(PlayerInventorySnapshot snapshot)
+    {
+        if (_isHost || _manager == null || _manager.ConnectedPeersCount == 0 || snapshot == null)
+            return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketClientInventorySnapshot);
+        WriteInventorySnapshot(writer, snapshot);
         foreach (NetPeer peer in _manager.ConnectedPeerList)
             peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
@@ -742,6 +772,12 @@ public sealed class LobbyNetwork : IDisposable
     {
         var writer = new NetDataWriter();
         writer.Put(PacketPrivateInventorySnapshot);
+        WriteInventorySnapshot(writer, snapshot);
+        peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private static void WriteInventorySnapshot(NetDataWriter writer, PlayerInventorySnapshot snapshot)
+    {
         writer.Put(snapshot.Sequence);
         writer.Put(snapshot.Stacks.Count);
         foreach (InventoryStack stack in snapshot.Stacks)
@@ -750,8 +786,8 @@ public sealed class LobbyNetwork : IDisposable
             writer.Put(stack.TechType);
             writer.Put(stack.Amount);
         }
-        peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
+
     private static PlayerInventorySnapshot ReadInventorySnapshot(NetDataReader reader)
     {
         uint sequence = reader.GetUInt();
