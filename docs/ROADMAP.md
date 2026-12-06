@@ -44,13 +44,14 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 
 ## Milestone 0.5 - shared world
 - [x] Host-side nearby creature identity and lifecycle tracker (loaded host-side objects only)
-- [ ] Synchronize inventory and interactable object state
+- [ ] Implement host-authoritative world-item pickup/drop claims with grants sent only to the requesting player
+- [ ] Keep each player's Inventory, equipment, quick slots, containers and save data private and local
 - [ ] Shared construction and base modules
 - [ ] Seamoth, Prawn Suit and Cyclops synchronization
 - [ ] Shared save lifecycle
 - [ ] Story, time, weather, resources and persistence
 
-See [ENTITY_REPLICATION.md](ENTITY_REPLICATION.md) for the protocol contract and explicit implementation gaps.
+See [ENTITY_REPLICATION.md](ENTITY_REPLICATION.md) for the protocol contract and explicit implementation gaps. See [PLAYER_INVENTORY.md](PLAYER_INVENTORY.md) for the private-inventory ownership contract and pickup/drop design.
 
 ## Networking rules
 - The host is authoritative for tracked nearby creature lifecycle states and shared beacon sightings; creature AI is not synchronized yet.
