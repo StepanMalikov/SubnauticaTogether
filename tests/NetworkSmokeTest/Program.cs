@@ -63,14 +63,30 @@ if (worldSpawn.Operation != ReplicatedEntityOperation.Spawn ||
     Console.Error.WriteLine("World tracker did not preserve stable identity and monotonic sequence.");
     return 13;
 }
+var itemSpawn = worldTracker.Observe(-43, ReplicatedEntityKind.Item, "Titanium",
+    12f, 20f, 30f, 0f);
+var itemUpdate = worldTracker.Observe(-43, ReplicatedEntityKind.Item, "Titanium",
+    13f, 20f, 30f, 0f);
+if (itemSpawn.Operation != ReplicatedEntityOperation.Spawn ||
+    itemUpdate.Operation != ReplicatedEntityOperation.State ||
+    itemSpawn.NetworkId != itemUpdate.NetworkId ||
+    itemUpdate.Sequence <= itemSpawn.Sequence)
+{
+    Console.Error.WriteLine("World tracker did not preserve stable identity for a pickupable item.");
+    return 23;
+}
 var worldDespawns = worldTracker.CompleteScan(new HashSet<int>());
-if (worldDespawns.Count != 1 ||
-    worldDespawns[0].NetworkId != worldSpawn.NetworkId ||
-    worldDespawns[0].Operation != ReplicatedEntityOperation.Despawn ||
-    worldDespawns[0].Sequence <= worldUpdate.Sequence ||
+if (worldDespawns.Count != 2 ||
+    !worldDespawns.Exists(state => state.NetworkId == worldSpawn.NetworkId &&
+        state.Operation == ReplicatedEntityOperation.Despawn &&
+        state.Sequence > worldUpdate.Sequence) ||
+    !worldDespawns.Exists(state => state.NetworkId == itemSpawn.NetworkId &&
+        state.Kind == ReplicatedEntityKind.Item &&
+        state.Operation == ReplicatedEntityOperation.Despawn &&
+        state.Sequence > itemUpdate.Sequence) ||
     worldTracker.Count != 0)
 {
-    Console.Error.WriteLine("World tracker did not produce a valid despawn after a complete scan.");
+    Console.Error.WriteLine("World tracker did not produce valid creature and item despawns after a complete scan.");
     return 14;
 }
 
