@@ -2,7 +2,7 @@
 
 An independent multiplayer mod prototype for the original Subnautica. The target is **up to 3 players total** (one host and two clients).
 
-## Current status: 0.3.0 - shared beacon map and creature sightings prototype
+## Current status: 0.4.0 - entity replication transport foundation
 
 The current prototype includes:
 - BepInEx plugin with main-menu multiplayer entry and lobby panel.
@@ -12,9 +12,13 @@ The current prototype includes:
 - Beacon and creature sightings reported by each player, merged and redistributed by the host.
 - Host-relayed creature position sightings, sampled near each player and shared with the room.
 - A simple shared local radar/map window showing the local player, beacon markers, and creature sightings.
-- Remote marker visuals are non-interactive visual proxies.
+- A host-authoritative replicated-entity protocol with stable session IDs, typed entity kinds, spawn/state/despawn operations, per-entity sequence numbers, transforms, velocity, animation-state fields and bounded payloads.
+- Reliable lifecycle delivery and sequenced state updates.
+- Client interaction requests that are checked against the host's tracked entity registry.
+- Late-join replay of tracked entity states.
+- Network smoke tests covering entity spawn-state delivery and interaction requests.
 
-**Important limitations:** this is not yet a full shared Subnautica world. Creature proxies do not have AI, health, attacks, collision, loot, or interaction; creature movement is represented by periodic position updates from the host. The map is a local 500-metre radar around the player, not a synchronized full PDA map or shared terrain exploration. Inventory, creature damage/death, spawning/despawning, bases, vehicles, and shared saves are not synchronized. The plugin still needs in-game testing against the target Subnautica build. CI compiles against compile-only API stubs and is not proof of runtime compatibility.
+**Important limitations:** this is still not a full shared Subnautica world. The new entity protocol is transport infrastructure; no game-side adapters yet create the original player models, drive their Animator, replicate real creature AI, or synchronize inventory, construction, vehicles, story, time or saves. The current visible player and creature representations remain debug capsules/markers. The host can publish entity states and clients can request interactions, but the game plugin does not yet translate real Subnautica actions into those messages. The plugin still needs in-game testing against the target Subnautica build. CI compiles against compile-only API stubs and runs a local network smoke test; it is not proof of runtime compatibility.
 
 ## Windows installer
 
@@ -37,6 +41,6 @@ See [docs/BUILDING.md](docs/BUILDING.md).
 
 The mod uses direct IP/UDP networking and does not depend on Steamworks or Epic Online Services. Players still need compatible Subnautica builds and matching mod protocol versions. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
-## Roadmap
+## Architecture and roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+See [docs/ENTITY_REPLICATION.md](docs/ENTITY_REPLICATION.md) for the network contract and missing game adapters, and [docs/ROADMAP.md](docs/ROADMAP.md) for milestones.
