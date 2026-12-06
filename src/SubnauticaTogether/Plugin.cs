@@ -145,18 +145,40 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnGUI()
     {
+        // Draw above the game's IMGUI layers so the fallback control cannot be
+        // covered by Subnautica's HUD or another mod's default-depth controls.
+        int previousDepth = GUI.depth;
+        Color previousColor = GUI.color;
+        Color previousBackground = GUI.backgroundColor;
+        Color previousContent = GUI.contentColor;
+
+        GUI.depth = -10000;
+        GUI.color = Color.white;
+        GUI.backgroundColor = new Color(0.08f, 0.22f, 0.30f, 0.96f);
+        GUI.contentColor = Color.white;
+
         if (!_guiLogged)
         {
             _guiLogged = true;
-            Log.LogInfo("Subnautica Together OnGUI is running.");
+            Log.LogInfo($"Subnautica Together OnGUI is running. Screen: {Screen.width}x{Screen.height}.");
         }
 
-        // Keep a visible mouse fallback even when the main window is hidden.
-        if (GUI.Button(new Rect(12f, 12f, 190f, 30f), _windowOpen ? "Hide Subnautica Together" : "Open Subnautica Together"))
+        // This tab stays visible even when F6 hides the main window.
+        Rect toggleRect = new Rect(Mathf.Max(8f, Screen.width - 218f), 12f, 206f, 34f);
+        if (GUI.Button(toggleRect, _windowOpen ? "Hide Subnautica Together" : "Open Subnautica Together"))
             _windowOpen = !_windowOpen;
 
         if (_windowOpen)
+        {
+            _windowRect.x = Mathf.Clamp(_windowRect.x, 8f, Mathf.Max(8f, Screen.width - _windowRect.width - 8f));
+            _windowRect.y = Mathf.Clamp(_windowRect.y, 52f, Mathf.Max(52f, Screen.height - _windowRect.height - 8f));
             _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "Subnautica Together 0.1.5");
+        }
+
+        GUI.depth = previousDepth;
+        GUI.color = previousColor;
+        GUI.backgroundColor = previousBackground;
+        GUI.contentColor = previousContent;
     }
 
     private void DrawWindow(int windowId)
