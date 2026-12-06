@@ -17,7 +17,7 @@ The first milestone adds:
 - Basic remote position and yaw relay at 10 updates per second.
 - Temporary capsule representations for other players, with smoothing.
 
-**Important:** this is only the networking/lobby foundation. It does not yet synchronize player bodies, movement, inventory, creatures, bases, vehicles, or the world. The standalone network assembly builds successfully in GitHub Actions. The in-game plugin still requires a local build against the installed Subnautica and BepInEx assemblies. The game plugin itself still needs to be compiled and tested against an actual Subnautica + BepInEx installation.
+**Important:** this is only the networking/lobby foundation. It does not yet synchronize player bodies, movement, inventory, creatures, bases, vehicles, or the world. The standalone network assembly builds successfully in GitHub Actions, including a local host-client pose relay smoke test. The in-game plugin still requires a local build against the installed Subnautica and BepInEx assemblies. The game plugin itself still needs to be compiled and tested against an actual Subnautica + BepInEx installation.
 
 ## Build
 
