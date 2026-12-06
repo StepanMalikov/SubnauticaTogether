@@ -71,6 +71,9 @@ public sealed class Plugin : BaseUnityPlugin
     private object? _nativeRoomInput;
     private bool _nativeMenuInjected;
     private Component? _nativeMenuOwner;
+    private Component? _nativeRightSide;
+    private GameObject? _nativeRightPanel;
+    private GameObject? _nativeRightStatus;
 
     private void Awake()
     {
@@ -342,95 +345,164 @@ public sealed class Plugin : BaseUnityPlugin
         if (_nativeMenuInjected && _nativeMenuOwner == menu && _nativeMenuButtons != null) return;
 
         Type? optionsType = FindGameType("MainMenuPrimaryOptionsMenu");
-        if (optionsType == null)
+        Type? rightSideType = FindGameType("MainMenuRightSide");
+        if (optionsType == null || rightSideType == null)
         {
-            Log.LogWarning("Native menu injection failed: MainMenuPrimaryOptionsMenu was not found.");
+            Log.LogWarning("Native menu injection failed: original menu components were not found.");
             return;
         }
 
         Component[] options = GetComponentsInChildren(menu.gameObject, optionsType);
-        if (options.Length == 0)
+        Component[] rightSides = GetComponentsInChildren(menu.gameObject, rightSideType);
+        if (options.Length == 0 || rightSides.Length == 0) return;
+
+        Transform? playButton = options[0].transform.Find("PrimaryOptions/MenuButtons/ButtonPlay");
+        if (playButton == null || playButton.parent == null) return;
+
+        Transform buttonsRoot = playButton.parent;
+        Component rightSide = rightSides[0];
+        Transform rightRoot = rightSide.transform;
+        Transform? savedGames = rightRoot.Find("SavedGames");
+        Transform? inputTemplate = rightRoot.Find("Home/EmailBox/InputField");
+        Transform? rowTemplate = savedGames?.Find("Scroll View/Viewport/SavedGameAreaContent/NewGame");
+        if (savedGames == null || inputTemplate == null || rowTemplate == null)
         {
-            Log.LogWarning("Native menu injection failed: no MainMenuPrimaryOptionsMenu component in uGUI_MainMenu.");
+            Log.LogWarning("Native menu injection failed: SavedGames or the native text-input template was not found.");
             return;
         }
-
-        Transform optionsRoot = options[0].transform;
-        Transform? playButtonTransform = optionsRoot.Find("PrimaryOptions/MenuButtons/ButtonPlay");
-        if (playButtonTransform == null)
-        {
-            Log.LogWarning("Native menu injection failed: PrimaryOptions/MenuButtons/ButtonPlay path was not found.");
-            return;
-        }
-
-        Transform? buttonsRoot = playButtonTransform.parent;
-        if (buttonsRoot == null) return;
 
         _nativeMenuButtons = buttonsRoot;
         _nativeOriginalButtons.Clear();
-        _nativePageObjects.Clear();
-        _nativeMainPage.Clear();
-        _nativeHostPage.Clear();
-        _nativeJoinPage.Clear();
-
-        // A menu can be recreated while the plugin remains alive. Remove any
-        // leftovers from an earlier injection before taking the original snapshot.
         for (int i = buttonsRoot.childCount - 1; i >= 0; i--)
         {
             Transform child = buttonsRoot.GetChild(i);
             if (child != null && IsSubnauticaTogetherMenuObject(child.gameObject.name))
                 UnityEngine.Object.Destroy(child.gameObject);
         }
-
         for (int i = 0; i < buttonsRoot.childCount; i++)
         {
             Transform child = buttonsRoot.GetChild(i);
             if (child != null) _nativeOriginalButtons.Add(child.gameObject);
         }
 
-        GameObject template = playButtonTransform.gameObject;
-        _nativeNetworkButton = CreateNativeButton(template, buttonsRoot, "ButtonSubnauticaTogether",
-            "СЕТЕВАЯ ИГРА", OpenNativeNetworkPage, false);
+        Transform? oldPanel = rightRoot.Find("SubnauticaTogetherRightPanel");
+        if (oldPanel != null)
+        {
+            Component? oldGroup = GetComponentByType(oldPanel.gameObject, FindGameType("MainMenuGroup"));
+            object? oldGroups = GetMember(rightSide, "groups");
+            if (oldGroups is System.Collections.IList oldList && oldGroup != null)
+                oldList.Remove(oldGroup);
+            Destroy(oldPanel.gameObject);
+        }
+
+        _nativeNetworkButton = CreateNativeButton(playButton.gameObject, buttonsRoot,
+            "ButtonSubnauticaTogether", "СЕТЕВАЯ ИГРА", OpenNativeRightPanel, false);
         SetSiblingIndex(_nativeNetworkButton.transform, 1);
 
-        _nativeMainPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTCreateServer",
-            "СОЗДАТЬ СЕРВЕР", OpenNativeHostPage, true));
-        _nativeMainPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTJoinGame",
-            "ПОДКЛЮЧИТЬСЯ К ИГРЕ", OpenNativeJoinPage, true));
-        _nativeMainStatus = CreateNativeButton(template, buttonsRoot, "ButtonSTMainStatus",
-            _status, null, true);
-        _nativeMainPage.Add(_nativeMainStatus);
-        _nativeMainPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTMainBack",
-            "НАЗАД", ReturnToOriginalMainMenu, true));
+        GameObject panel = UnityEngine.Object.Instantiate(savedGames.gameObject);
+        panel.name = "SubnauticaTogetherRightPanel";
+        SetParent(panel.transform, rightRoot);
+        Component? loadPanel = GetComponentByType(panel, FindGameType("MainMenuLoadPanel"));
+        if (loadPanel != null) Destroy(loadPanel);
+        Component? loadMenu = GetComponentByType(panel, FindGameType("MainMenuLoadMenu"));
+        if (loadMenu != null) Destroy(loadMenu);
+        Transform? scroll = panel.transform.Find("Scroll View");
+        if (scroll != null) Destroy(scroll.gameObject);
+        Transform? header = panel.transform.Find("Header");
+        if (header != null) SetNativeButtonText(header.gameObject, "СЕТЕВАЯ ИГРА");
 
-        _nativeHostPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTStartHost",
-            "ЗАПУСТИТЬ СЕРВЕР", StartHostFromNativeMenu, true));
-        _nativeHostStatus = CreateNativeButton(template, buttonsRoot, "ButtonSTHostStatus",
-            "Выбери запуск сервера", null, true);
-        _nativeHostPage.Add(_nativeHostStatus);
-        _nativeHostPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTHostBack",
-            "НАЗАД", OpenNativeNetworkPage, true));
+        GameObject row = rowTemplate.gameObject;
+        Type? textType = FindGameType("TMPro.TextMeshProUGUI") ?? FindGameType("TMPro.TMP_Text");
+        Component? rowText = textType == null ? null : GetComponentsInChildren(row, textType).FirstOrDefault();
+        GameObject? textTemplate = rowText?.gameObject;
 
-        _nativeIpInput = CreateNativeInput(template, buttonsRoot, "InputSTHostAddress", "", "IP компьютера хоста");
-        _nativeRoomInput = CreateNativeInput(template, buttonsRoot, "InputSTRoomCode", "", "Код комнаты");
-        GameObject ipInputObject = (_nativeIpInput as Component)?.gameObject
-            ?? FindLastCreatedInput(buttonsRoot, "InputSTHostAddress");
-        GameObject roomInputObject = (_nativeRoomInput as Component)?.gameObject
-            ?? FindLastCreatedInput(buttonsRoot, "InputSTRoomCode");
-        if (ipInputObject != null) _nativeJoinPage.Add(ipInputObject);
-        if (roomInputObject != null) _nativeJoinPage.Add(roomInputObject);
-        _nativeJoinPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTConnect",
-            "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, true));
-        _nativeJoinStatus = CreateNativeButton(template, buttonsRoot, "ButtonSTJoinStatus",
-            "Введи IP хоста и код комнаты", null, true);
-        _nativeJoinPage.Add(_nativeJoinStatus);
-        _nativeJoinPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTJoinBack",
-            "НАЗАД", OpenNativeNetworkPage, true));
+        _nativeIpInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
+            "ST_HostAddressInput", "IP АДРЕС ХОСТА", new Vector3(-160f, 275f, 0f));
+        _nativeRoomInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
+            "ST_RoomCodeInput", "КОД КОМНАТЫ", new Vector3(-160f, 195f, 0f));
+
+        CreateRightSideButton(row, panel.transform, "ST_CreateServer",
+            "СОЗДАТЬ СЕРВЕР", StartHostFromNativeMenu, new Vector3(-200f, 115f, 0f));
+        CreateRightSideButton(row, panel.transform, "ST_JoinServer",
+            "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, new Vector3(-200f, 55f, 0f));
+        _nativeRightStatus = textTemplate == null ? null :
+            CreateRightSideLabel(textTemplate, panel.transform, "ST_NetworkStatus", _status,
+                new Vector3(-200f, -5f, 0f));
+
+        Component? group = GetComponentByType(panel, FindGameType("MainMenuGroup"));
+        object? groups = GetMember(rightSide, "groups");
+        if (group == null || !(groups is System.Collections.IList groupList))
+        {
+            Destroy(panel);
+            Log.LogWarning("Native menu injection failed: MainMenuGroup could not be registered.");
+            return;
+        }
+        if (!groupList.Contains(group)) groupList.Add(group);
 
         _nativeMenuOwner = menu;
+        _nativeRightSide = rightSide;
+        _nativeRightPanel = panel;
         _nativeMenuInjected = true;
         ReturnToOriginalMainMenu();
-        Log.LogInfo("Inserted native 'СЕТЕВАЯ ИГРА' item below Play and created native host/join pages.");
+        Log.LogInfo("Inserted native multiplayer button. Its settings open in Subnautica's built-in right-side panel.");
+    }
+
+    private GameObject? CreateRightSideInput(GameObject template, Transform parent,
+        string name, string placeholderText, Vector3 position)
+    {
+        GameObject clone = UnityEngine.Object.Instantiate(template);
+        clone.name = name;
+        SetParent(clone.transform, parent);
+        clone.transform.localPosition = position;
+        Component? rect = GetComponentByType(clone, FindGameType("UnityEngine.RectTransform"));
+        if (rect != null) SetMember(rect, "sizeDelta", new Vector2(300f, 40f));
+
+        Component? input = GetComponentByType(clone, FindGameType("TMPro.TMP_InputField"));
+        if (input == null)
+        {
+            Destroy(clone);
+            return null;
+        }
+        SetMember(input, "text", string.Empty);
+        Component? placeholder = GetMember(input, "placeholder") as Component;
+        if (placeholder != null)
+        {
+            SetMember(placeholder, "text", placeholderText);
+            Component? translation = GetComponentByType(placeholder.gameObject, FindGameType("TranslationLiveUpdate"));
+            if (translation != null) Destroy(translation);
+        }
+        return clone;
+    }
+
+    private GameObject CreateRightSideLabel(GameObject template, Transform parent,
+        string name, string value, Vector3 position)
+    {
+        GameObject label = UnityEngine.Object.Instantiate(template);
+        label.name = name;
+        SetParent(label.transform, parent);
+        label.transform.localPosition = position;
+        SetNativeButtonText(label, value);
+        Component? translation = GetComponentByType(label, FindGameType("TranslationLiveUpdate"));
+        if (translation != null) Destroy(translation);
+        return label;
+    }
+
+    private GameObject CreateRightSideButton(GameObject template, Transform parent,
+        string name, string label, Action callback, Vector3 position)
+    {
+        GameObject row = UnityEngine.Object.Instantiate(template);
+        row.name = name;
+        SetParent(row.transform, parent);
+        row.transform.localPosition = position;
+        Transform? button = row.transform.Find("NewGameButton");
+        if (button != null)
+        {
+            Component? rect = GetComponentByType(button.gameObject, FindGameType("UnityEngine.RectTransform"));
+            if (rect != null) SetMember(rect, "sizeDelta", new Vector2(220f, 42f));
+        }
+        SetNativeButtonText(row, label);
+        BindNativeButton(row, callback);
+        return row;
     }
 
     private static Component[] GetComponentsInChildren(GameObject root, Type type)
@@ -640,7 +712,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void BindNativeButton(GameObject buttonObject, Action? callback)
     {
         Type? buttonType = FindGameType("UnityEngine.UI.Button");
-        Component? button = GetComponentByType(buttonObject, buttonType);
+        Component? button = GetComponentByType(buttonObject, buttonType) ?? GetComponentsInChildren(buttonObject, buttonType!).FirstOrDefault();
         if (button == null) return;
         object? clickEvent = GetMember(button, "onClick");
         if (clickEvent == null) return;
@@ -674,7 +746,22 @@ public sealed class Plugin : BaseUnityPlugin
         }
     }
 
-    private void OpenNativeNetworkPage() => ShowNativePage(_nativeMainPage);
+    private void OpenNativeNetworkPage() => OpenNativeRightPanel();
+
+    private void OpenNativeRightPanel()
+    {
+        if (_nativeRightSide == null) return;
+        try
+        {
+            _nativeRightSide.GetType().GetMethod("OpenGroup", new[] { typeof(string) })
+                ?.Invoke(_nativeRightSide, new object[] { "SubnauticaTogetherRightPanel" });
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not open native multiplayer panel: " + exception.Message);
+        }
+        RefreshNativeMenuStatus();
+    }
     private void OpenNativeHostPage() => ShowNativePage(_nativeHostPage);
     private void OpenNativeJoinPage()
     {
@@ -769,6 +856,7 @@ public sealed class Plugin : BaseUnityPlugin
             SetNativeButtonText(_nativeHostStatus, details);
         }
         if (_nativeJoinStatus != null) SetNativeButtonText(_nativeJoinStatus, _status);
+        if (_nativeRightStatus != null) SetNativeButtonText(_nativeRightStatus, _status);
     }
 
     private void DumpMainMenuApi()
