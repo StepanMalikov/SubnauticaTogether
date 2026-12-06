@@ -36,6 +36,20 @@ if (!duplicateAnimationParameterRejected)
     Console.Error.WriteLine("Player animation snapshot accepted duplicate Animator parameter hashes.");
     return 21;
 }
+var animationTrigger = new PlayerAnimationTriggerEvent(1, 909);
+if (animationTrigger.AnimatorIndex != 1 || animationTrigger.NameHash != 909)
+{
+    Console.Error.WriteLine("One-shot Animator trigger event did not preserve its Animator index and hash.");
+    return 28;
+}
+bool invalidAnimationTriggerRejected = false;
+try { _ = new PlayerAnimationTriggerEvent(PlayerAnimationSnapshot.MaximumAnimators, 909); }
+catch (ArgumentOutOfRangeException) { invalidAnimationTriggerRejected = true; }
+if (!invalidAnimationTriggerRejected)
+{
+    Console.Error.WriteLine("Animator trigger event accepted an invalid Animator index.");
+    return 29;
+}
 if (inventory.Sequence != 7 || inventory.Capacity != PlayerInventorySnapshot.MaximumSlots ||
     inventory.Stacks.Count != 2 || inventory.Stacks[0].TechType != "Titanium" || inventory.Stacks[1].Slot != 4)
 {
@@ -138,6 +152,9 @@ int clientPeerId = -1;
 bool hostReceivedClientAnimation = false;
 bool clientReceivedHostAnimation = false;
 bool secondClientReceivedClientAnimation = false;
+bool hostReceivedClientAnimationTrigger = false;
+bool clientReceivedHostAnimationTrigger = false;
+bool secondClientReceivedClientAnimationTrigger = false;
 bool secondClientReceivedPickupGrant = false;
 bool secondClientReceivedPickupDespawn = false;
 bool inventoryActionSent = false;
@@ -159,6 +176,23 @@ host.RemoteAnimationReceived += (id, snapshot) =>
     if (id >= 0 && snapshot.Sequence == animationSnapshot.Sequence &&
         snapshot.Parameters.Count == 3 && snapshot.Parameters[2].BooleanValue)
         hostReceivedClientAnimation = true;
+};
+host.RemoteAnimationTriggerReceived += (id, trigger) =>
+{
+    if (id >= 0 && trigger.AnimatorIndex == animationTrigger.AnimatorIndex &&
+        trigger.NameHash == animationTrigger.NameHash)
+        hostReceivedClientAnimationTrigger = true;
+};
+client.RemoteAnimationTriggerReceived += (id, trigger) =>
+{
+    if (id == -1 && trigger.AnimatorIndex == 2 && trigger.NameHash == 808)
+        clientReceivedHostAnimationTrigger = true;
+};
+secondClient.RemoteAnimationTriggerReceived += (id, trigger) =>
+{
+    if (id >= 0 && trigger.AnimatorIndex == animationTrigger.AnimatorIndex &&
+        trigger.NameHash == animationTrigger.NameHash)
+        secondClientReceivedClientAnimationTrigger = true;
 };
 client.RemoteAnimationReceived += (id, snapshot) =>
 {
@@ -325,6 +359,8 @@ bool interactionSent = false;
 bool pickupEntityPublished = false;
 bool clientAnimationSent = false;
 bool hostAnimationSent = false;
+bool clientAnimationTriggerSent = false;
+bool hostAnimationTriggerSent = false;
 bool clientInventorySnapshotSent = false;
 
 while (timer.Elapsed < TimeSpan.FromSeconds(8))
@@ -348,6 +384,18 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
     {
         client.SendLocalAnimationState(animationSnapshot);
         clientAnimationSent = true;
+    }
+
+    if (clientConnected && secondClientConnected && !clientAnimationTriggerSent)
+    {
+        client.SendLocalAnimationTrigger(animationTrigger);
+        clientAnimationTriggerSent = true;
+    }
+
+    if (clientConnected && secondClientConnected && !hostAnimationTriggerSent)
+    {
+        host.PublishLocalAnimationTrigger(new PlayerAnimationTriggerEvent(2, 808));
+        hostAnimationTriggerSent = true;
     }
 
     if (clientConnected && !hostAnimationSent)
@@ -435,7 +483,9 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         secondClientConnected && clientReceivedPrivateInventory && !secondClientReceivedPrivateInventory &&
         !secondClientReceivedPickupGrant && secondClientReceivedPickupDespawn &&
         hostStoredClientPrivateInventory &&
-        hostReceivedClientAnimation && clientReceivedHostAnimation && secondClientReceivedClientAnimation)
+        hostReceivedClientAnimation && clientReceivedHostAnimation && secondClientReceivedClientAnimation &&
+        hostReceivedClientAnimationTrigger && clientReceivedHostAnimationTrigger &&
+        secondClientReceivedClientAnimationTrigger)
         break;
 
     Thread.Sleep(5);
@@ -537,6 +587,12 @@ if (!hostReceivedClientAnimation || !clientReceivedHostAnimation || !secondClien
     Console.Error.WriteLine("Player Animator parameters were not captured, relayed, or replayed to a late-joining peer.");
     return 22;
 }
+if (!hostReceivedClientAnimationTrigger || !clientReceivedHostAnimationTrigger ||
+    !secondClientReceivedClientAnimationTrigger)
+{
+    Console.Error.WriteLine("One-shot Animator triggers were not relayed reliably to the connected players.");
+    return 30;
+}
 
 client.Stop();
 var disconnectTimer = Stopwatch.StartNew();
@@ -577,5 +633,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, typed Animator parameter relay and late-join replay, bidirectional owner-only inventory snapshots, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, typed Animator parameter relay and late-join replay, one-shot Animator trigger relay, bidirectional owner-only inventory snapshots, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
 return 0;
