@@ -364,9 +364,13 @@ public sealed class Plugin : BaseUnityPlugin
         Transform rightRoot = rightSide.transform;
         Transform? savedGames = rightRoot.Find("SavedGames");
         Transform? inputTemplate = rightRoot.Find("Home/EmailBox/InputField");
-        if (savedGames == null || inputTemplate == null)
+        // Use the same native button prefab as Nitrox for controls inside
+        // MainMenuRightSide. ButtonPlay belongs to the left menu canvas.
+        Transform? rightSideButtonTemplate = savedGames?.Find(
+            "Scroll View/Viewport/SavedGameAreaContent/NewGame/NewGameButton");
+        if (savedGames == null || inputTemplate == null || rightSideButtonTemplate == null)
         {
-            Log.LogWarning("Native menu injection failed: SavedGames or the native text-input template was not found.");
+            Log.LogWarning("Native menu injection failed: SavedGames, NewGameButton or native input template was not found.");
             return;
         }
 
@@ -410,12 +414,11 @@ public sealed class Plugin : BaseUnityPlugin
         Transform? header = panel.transform.Find("Header");
         if (header != null) SetNativeButtonText(header.gameObject, "СЕТЕВАЯ ИГРА");
 
-        // Use the original main-menu Play button as the button template.
-        // The NewGame row lives inside SavedGames' ScrollRect/Viewport and
-        // inherits its disabled raycast/layout state when moved into a new panel.
-        // A cloned primary menu button keeps the game's known-working UI hit target.
+        // Clone the actual NewGameButton prefab for right-side controls.
+        // ButtonPlay is on the left menu canvas and is not a valid hit target here.
         Type? textType = FindGameType("TMPro.TextMeshProUGUI") ?? FindGameType("TMPro.TMP_Text");
-        Component? rowText = textType == null ? null : GetComponentsInChildren(playButton.gameObject, textType).FirstOrDefault();
+        Component? rowText = textType == null ? null :
+            GetComponentsInChildren(rightSideButtonTemplate.gameObject, textType).FirstOrDefault();
         GameObject? textTemplate = rowText?.gameObject;
 
         _nativeIpInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
@@ -423,9 +426,9 @@ public sealed class Plugin : BaseUnityPlugin
         _nativeRoomInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
             "ST_RoomCodeInput", "КОД КОМНАТЫ", new Vector3(-160f, 195f, 0f));
 
-        CreateRightSideButton(playButton.gameObject, panel.transform, "ST_CreateServer",
+        CreateRightSideButton(rightSideButtonTemplate.gameObject, panel.transform, "ST_CreateServer",
             "СОЗДАТЬ СЕРВЕР", StartHostFromNativeMenu, new Vector3(-200f, 115f, 0f));
-        CreateRightSideButton(playButton.gameObject, panel.transform, "ST_JoinServer",
+        CreateRightSideButton(rightSideButtonTemplate.gameObject, panel.transform, "ST_JoinServer",
             "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, new Vector3(-200f, 55f, 0f));
         _nativeRightStatus = textTemplate == null ? null :
             CreateRightSideLabel(textTemplate, panel.transform, "ST_NetworkStatus", _status,
