@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using LiteNetLib;
@@ -7,29 +8,34 @@ using LiteNetLib.Utils;
 namespace SubnauticaTogether.Network;
 
 /// <summary>
-/// Platform-independent lobby transport and lightweight player pose relay.
-/// The host counts as player one; at most two remote peers may join.
+/// Direct-IP lobby transport. The host relays player poses and publishes a
+/// host-authoritative snapshot of beacon markers and creature sightings.
 /// </summary>
 public sealed class LobbyNetwork : IDisposable
 {
     private const int DefaultPort = 27015;
     private const int MaximumPlayers = 3;
+    private const int MaximumWorldObjects = 256;
 
     private const byte PacketWelcome = 1;
     private const byte PacketPlayerCount = 2;
     private const byte PacketClientPose = 3;
     private const byte PacketHostPose = 4;
     private const byte PacketPlayerLeft = 5;
+    private const byte PacketClientMapMarkers = 6;
+    private const byte PacketWorldSnapshot = 7;
 
     private readonly EventBasedNetListener _listener;
+    private readonly Dictionary<int, List<WorldObjectSnapshot>> _remoteMapMarkers =
+        new Dictionary<int, List<WorldObjectSnapshot>>();
     private NetManager? _manager;
     private bool _isHost;
 
     public string RoomCode { get; private set; } = string.Empty;
-
     public event Action<string>? StatusChanged;
     public event Action<int, float, float, float, float>? RemotePoseReceived;
     public event Action<int>? RemotePlayerLeft;
+    public event Action<IReadOnlyList<WorldObjectSnapshot>>? WorldSnapshotReceived;
 
     public LobbyNetwork()
     {
@@ -66,6 +72,7 @@ public sealed class LobbyNetwork : IDisposable
 
         _listener.PeerDisconnectedEvent += (peer, info) =>
         {
+            _remoteMapMarkers.Remove(peer.Id);
             SetStatus($"Player left: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
             {
@@ -119,6 +126,25 @@ public sealed class LobbyNetwork : IDisposable
                         if (!_isHost)
                             RemotePlayerLeft?.Invoke(reader.GetInt());
                         break;
+
+                    case PacketClientMapMarkers:
+                        if (_isHost)
+                        {
+                            List<WorldObjectSnapshot> markers = ReadWorldObjects(reader);
+                            for (int i = 0; i < markers.Count; i++)
+                            {
+                                markers[i].OwnerId = peer.Id;
+                                if (markers[i].Kind != WorldObjectKind.Beacon)
+                                    markers.RemoveAt(i--);
+                            }
+                            _remoteMapMarkers[peer.Id] = markers;
+                        }
+                        break;
+
+                    case PacketWorldSnapshot:
+                        if (!_isHost)
+                            WorldSnapshotReceived?.Invoke(ReadWorldObjects(reader));
+                        break;
                 }
             }
             catch (Exception exception)
@@ -135,7 +161,6 @@ public sealed class LobbyNetwork : IDisposable
     public bool StartHost(string bindAddress)
     {
         Stop();
-
         if (!IPAddress.TryParse(bindAddress, out IPAddress? localAddress) ||
             localAddress.AddressFamily != AddressFamily.InterNetwork)
         {
@@ -172,7 +197,6 @@ public sealed class LobbyNetwork : IDisposable
             SetStatus("Enter the 8-character room code from the host.");
             return;
         }
-
         if (string.IsNullOrWhiteSpace(address))
         {
             SetStatus("Enter the host IP address.");
@@ -184,7 +208,6 @@ public sealed class LobbyNetwork : IDisposable
             AutoRecycle = true,
             UpdateTime = 15
         };
-
         if (!_manager.Start())
         {
             SetStatus("Could not start the network client.");
@@ -199,7 +222,6 @@ public sealed class LobbyNetwork : IDisposable
             : $"Connecting to {address}:{DefaultPort}...");
     }
 
-    /// <summary>Send the local player's position to the room at the caller's chosen rate.</summary>
     public void SendLocalPose(float x, float y, float z, float yaw)
     {
         if (_manager == null || _manager.ConnectedPeersCount == 0)
@@ -209,12 +231,11 @@ public sealed class LobbyNetwork : IDisposable
         if (_isHost)
         {
             writer.Put(PacketHostPose);
-            writer.Put(-1); // -1 is the host's stable room-local identity.
+            writer.Put(-1);
             writer.Put(x);
             writer.Put(y);
             writer.Put(z);
             writer.Put(yaw);
-
             foreach (NetPeer peer in _manager.ConnectedPeerList)
                 peer.Send(writer, DeliveryMethod.Sequenced);
         }
@@ -225,17 +246,102 @@ public sealed class LobbyNetwork : IDisposable
             writer.Put(y);
             writer.Put(z);
             writer.Put(yaw);
-
             foreach (NetPeer peer in _manager.ConnectedPeerList)
                 peer.Send(writer, DeliveryMethod.Sequenced);
         }
     }
 
-    private void BroadcastRemotePose(int playerId, float x, float y, float z, float yaw, NetPeer source)
+    /// <summary>Clients publish only beacon markers they can see; host assigns their owner ID.</summary>
+    public void SendClientMapMarkers(IReadOnlyList<WorldObjectSnapshot> markers)
     {
-        if (_manager == null)
+        if (_isHost || _manager == null || _manager.ConnectedPeersCount == 0)
+            return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketClientMapMarkers);
+        WriteWorldObjects(writer, markers, WorldObjectKind.Beacon);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Host publishes its creature sightings and the combined beacon list.</summary>
+    public void BroadcastWorldSnapshot(IReadOnlyList<WorldObjectSnapshot> hostObjects)
+    {
+        if (!_isHost || _manager == null || _manager.ConnectedPeersCount == 0)
             return;
 
+        var combined = new List<WorldObjectSnapshot>();
+        AddBounded(combined, hostObjects);
+        foreach (List<WorldObjectSnapshot> markers in _remoteMapMarkers.Values)
+            AddBounded(combined, markers);
+        var writer = new NetDataWriter();
+        writer.Put(PacketWorldSnapshot);
+        WriteWorldObjects(writer, combined, null);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private static void AddBounded(List<WorldObjectSnapshot> target, IReadOnlyList<WorldObjectSnapshot> source)
+    {
+        for (int i = 0; i < source.Count && target.Count < MaximumWorldObjects; i++)
+            target.Add(source[i]);
+    }
+
+    private static void WriteWorldObjects(NetDataWriter writer, IReadOnlyList<WorldObjectSnapshot> objects,
+        WorldObjectKind? onlyKind)
+    {
+        int count = 0;
+        for (int i = 0; i < objects.Count && count < MaximumWorldObjects; i++)
+            if (!onlyKind.HasValue || objects[i].Kind == onlyKind.Value) count++;
+        writer.Put(count);
+        int written = 0;
+        for (int i = 0; i < objects.Count && written < MaximumWorldObjects; i++)
+        {
+            WorldObjectSnapshot item = objects[i];
+            if (onlyKind.HasValue && item.Kind != onlyKind.Value) continue;
+            writer.Put(item.OwnerId);
+            writer.Put(item.ObjectId);
+            writer.Put((byte)item.Kind);
+            string label = item.Label ?? string.Empty;
+            if (label.Length > 64) label = label.Substring(0, 64);
+            writer.Put(label);
+            writer.Put(item.X);
+            writer.Put(item.Y);
+            writer.Put(item.Z);
+            writer.Put(item.Yaw);
+            written++;
+        }
+    }
+
+    private static List<WorldObjectSnapshot> ReadWorldObjects(NetDataReader reader)
+    {
+        int count = reader.GetInt();
+        if (count < 0 || count > MaximumWorldObjects)
+            throw new InvalidOperationException("World snapshot object count is invalid.");
+
+        var result = new List<WorldObjectSnapshot>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int ownerId = reader.GetInt();
+            int objectId = reader.GetInt();
+            byte rawKind = reader.GetByte();
+            string label = reader.GetString(64);
+            float x = reader.GetFloat();
+            float y = reader.GetFloat();
+            float z = reader.GetFloat();
+            float yaw = reader.GetFloat();
+            if (rawKind != (byte)WorldObjectKind.Beacon && rawKind != (byte)WorldObjectKind.Creature)
+                continue;
+            if (float.IsNaN(x) || float.IsInfinity(x) || float.IsNaN(y) || float.IsInfinity(y) ||
+                float.IsNaN(z) || float.IsInfinity(z) || float.IsNaN(yaw) || float.IsInfinity(yaw))
+                continue;
+            result.Add(new WorldObjectSnapshot(ownerId, objectId, (WorldObjectKind)rawKind, label, x, y, z, yaw));
+        }
+        return result;
+    }
+
+    private void BroadcastRemotePose(int playerId, float x, float y, float z, float yaw, NetPeer source)
+    {
+        if (_manager == null) return;
         var writer = new NetDataWriter();
         writer.Put(PacketHostPose);
         writer.Put(playerId);
@@ -243,19 +349,13 @@ public sealed class LobbyNetwork : IDisposable
         writer.Put(y);
         writer.Put(z);
         writer.Put(yaw);
-
         foreach (NetPeer peer in _manager.ConnectedPeerList)
-        {
-            if (peer.Id != source.Id)
-                peer.Send(writer, DeliveryMethod.Sequenced);
-        }
+            if (peer.Id != source.Id) peer.Send(writer, DeliveryMethod.Sequenced);
     }
 
     private void BroadcastPlayerLeft(int playerId)
     {
-        if (_manager == null)
-            return;
-
+        if (_manager == null) return;
         var writer = new NetDataWriter();
         writer.Put(PacketPlayerLeft);
         writer.Put(playerId);
@@ -266,33 +366,25 @@ public sealed class LobbyNetwork : IDisposable
     private static bool IsHexCode(string value)
     {
         foreach (char character in value)
-        {
-            if (!Uri.IsHexDigit(character))
-                return false;
-        }
-
+            if (!Uri.IsHexDigit(character)) return false;
         return true;
     }
 
-    public void PollEvents()
-    {
-        _manager?.PollEvents();
-    }
+    public void PollEvents() => _manager?.PollEvents();
 
     public void Stop()
     {
         _manager?.Stop();
         _manager = null;
         _isHost = false;
+        _remoteMapMarkers.Clear();
         RoomCode = string.Empty;
         SetStatus("Not connected");
     }
 
     private void BroadcastPlayerCount()
     {
-        if (_manager == null)
-            return;
-
+        if (_manager == null) return;
         var writer = new NetDataWriter();
         writer.Put(PacketPlayerCount);
         writer.Put(CurrentPlayerCount);
@@ -300,13 +392,6 @@ public sealed class LobbyNetwork : IDisposable
             peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
 
-    private void SetStatus(string message)
-    {
-        StatusChanged?.Invoke(message);
-    }
-
-    public void Dispose()
-    {
-        Stop();
-    }
+    private void SetStatus(string message) => StatusChanged?.Invoke(message);
+    public void Dispose() => Stop();
 }
