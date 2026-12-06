@@ -38,7 +38,10 @@ namespace UnityEngine
         public static GameObject CreatePrimitive(PrimitiveType type) => new GameObject();
         public T GetComponent<T>() where T : Component, new() => new T();
     }
-    public class Animator : Component { }
+    public class Animator : Component
+    {
+        public void SetFloat(string name, float value) { }
+    }
     public class Collider : Component { public bool enabled { get; set; } }
     public class Renderer : Component { public Material material { get; } = new Material(); }
     public class Material { public Color color { get; set; } }
