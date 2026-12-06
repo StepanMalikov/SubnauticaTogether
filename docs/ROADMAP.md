@@ -47,7 +47,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [ ] Verify spawn/despawn/state reconciliation in a live game session
 
 ## Milestone 0.5 - shared world
-- [x] Host-side nearby creature identity and lifecycle tracker (loaded host-side objects only)
+- [x] Host-side creature and pickupable tracking around the host and fresh remote-player positions (only objects currently loaded in the host's game scene)
 - [x] Add bounded private per-peer inventory snapshot transport and inventory-action intent packets
 - [x] Add host-validated world-item pickup request/result transport with owner-only grant delivery
 - [x] Discover the target build's Pickupable.OnHandClick, GetTechName, GetTechType and AllowedToPickUp API from its runtime diagnostic log
@@ -55,9 +55,10 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Clients intercept world-item clicks, ask the host to validate item identity and a 5 m range, then invoke the native pickup handler only after approval
 - [x] Host removes the approved world item and broadcasts its despawn; item markers are included in the shared map
 - [x] Other clients remove the matching local world-item replica after the host-authoritative despawn
-- [ ] Verify approved pickup, inventory-full rejection and duplicate-click races in a live two-client game
+- [ ] Verify approved pickup, inventory-full rejection, item-footprint edge cases and duplicate-click races in a live two-client game
 - [x] Hook Inventory / ItemsContainer / Equipment mutation events and send bounded owner-only inventory snapshots to the host
-- [x] Report main-grid capacity and reject host-approved pickups when no reported cell is available
+- [x] Report main-grid capacity and per-item width/height; host rejects pickups when reported occupied-cell area leaves no room
+- [x] Suppress duplicate pending pickup clicks and release stalled client requests after a 12-second timeout
 - [ ] Synchronize equipment, quick-slot binding/selection, containers, item drop/use/move and complete stack rules
 - [ ] Persist private inventory snapshots against stable player identities across disconnects/restarts
 - [ ] Shared construction and base modules
