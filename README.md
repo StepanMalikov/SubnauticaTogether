@@ -11,6 +11,9 @@ The current prototype includes:
 - Player position/yaw and estimated velocity relay at 10 updates per second.
 - Remote avatar creation attempts to clone the game's own `body` hierarchy instead of spawning a capsule; clone discovery and appearance still require in-game verification.
 - Remote avatar Animator receives locomotion speed and axis parameters derived from replicated velocity.
+- Remote avatar clones disable colliders, freeze rigidbodies and disable copied gameplay scripts while preserving Animator components.
+- Disconnect handling removes departed remote avatars on the host and clears remote session visuals when a client loses its host connection.
+- Network smoke tests cover peer departure and host-loss notifications.
 - Beacon and creature sightings reported by each player, merged and redistributed by the host.
 - Host-relayed creature position sightings, sampled near each player and shared with the room.
 - A simple shared local radar/map window showing the local player, beacon markers, and creature sightings.
