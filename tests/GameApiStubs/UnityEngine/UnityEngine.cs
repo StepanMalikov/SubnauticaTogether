@@ -81,6 +81,7 @@ namespace UnityEngine
     {
         public float x, y, z;
         public Vector3(float x, float y, float z) { this.x=x; this.y=y; this.z=z; }
+        public static Vector3 one => new Vector3(1f, 1f, 1f);
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => b;
     }
     public struct Quaternion
