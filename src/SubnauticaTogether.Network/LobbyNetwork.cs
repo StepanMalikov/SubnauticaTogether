@@ -262,26 +262,34 @@ public sealed class LobbyNetwork : IDisposable
                         {
                             ulong requestId = reader.GetULong();
                             ulong networkId = reader.GetULong();
-                            if (requestId == 0 || networkId == 0 ||
-                                !_authoritativeEntities.TryGetValue(networkId, out ReplicatedEntityState? item) ||
-                                item.Kind != ReplicatedEntityKind.Item ||
-                                _pendingPickupClaims.ContainsKey(networkId))
+                            if (requestId == 0 || networkId == 0)
                                 break;
 
-                            if (_lastPickupRequestIds.TryGetValue(peer.Id, out ulong lastRequestId) &&
-                                requestId <= lastRequestId)
+                            if (!_authoritativeEntities.TryGetValue(networkId, out ReplicatedEntityState? item) ||
+                                item.Kind != ReplicatedEntityKind.Item ||
+                                _pendingPickupClaims.ContainsKey(networkId) ||
+                                (_lastPickupRequestIds.TryGetValue(peer.Id, out ulong lastRequestId) &&
+                                    requestId <= lastRequestId))
+                            {
+                                SendPickupResult(peer, requestId, networkId, false, -1, 0);
                                 break;
+                            }
+
                             _lastPickupRequestIds[peer.Id] = requestId;
                             _pendingPickupClaims[networkId] = new PickupClaim(peer.Id, requestId);
                             Action<int, WorldPickupRequest>? pickupHandler = WorldPickupRequested;
                             if (pickupHandler == null)
+                            {
                                 _pendingPickupClaims.Remove(networkId);
+                                SendPickupResult(peer, requestId, networkId, false, -1, 0);
+                            }
                             else
                             {
                                 try { pickupHandler.Invoke(peer.Id, new WorldPickupRequest(requestId, networkId)); }
                                 catch
                                 {
                                     _pendingPickupClaims.Remove(networkId);
+                                    SendPickupResult(peer, requestId, networkId, false, -1, 0);
                                     throw;
                                 }
                             }
@@ -847,15 +855,22 @@ public sealed class LobbyNetwork : IDisposable
             _pendingPickupClaims.Remove(request.NetworkId);
         }
 
+        SendPickupResult(recipient, request.RequestId, request.NetworkId,
+            accepted, accepted ? techTypeId : -1, accepted ? amount : 0);
+        return true;
+    }
+
+    private static void SendPickupResult(NetPeer recipient, ulong requestId,
+        ulong networkId, bool accepted, int techTypeId, int amount)
+    {
         var writer = new NetDataWriter();
         writer.Put(PacketHostPickupResult);
-        writer.Put(request.RequestId);
-        writer.Put(request.NetworkId);
+        writer.Put(requestId);
+        writer.Put(networkId);
         writer.Put(accepted);
         writer.Put(accepted ? techTypeId : -1);
         writer.Put(accepted ? amount : 0);
         recipient.Send(writer, DeliveryMethod.ReliableOrdered);
-        return true;
     }
 
     /// <summary>Client sends an intent; the host-side game adapter must validate it.</summary>
