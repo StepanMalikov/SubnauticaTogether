@@ -1419,14 +1419,12 @@ public sealed class Plugin : BaseUnityPlugin
 
         _nativeNetworkButton = CreateNativeButton(playButton.gameObject, buttonsRoot,
             "ButtonSubnauticaTogether", "СЕТЕВАЯ ИГРА", OpenNativeRightPanel, false);
-        // The original left-side menu sometimes drops cloned Button.onClick
-        // events too, so route it through the same screen-rectangle fallback.
-        _nativeButtonFallbacks[_nativeNetworkButton] = OpenNativeRightPanel;
         SetSiblingIndex(_nativeNetworkButton.transform, 1);
 
         GameObject panel = UnityEngine.Object.Instantiate(savedGames.gameObject);
         panel.name = "SubnauticaTogetherRightPanel";
         SetParent(panel.transform, rightRoot);
+        DisableNativeLayout(panel);
         Component? loadPanel = GetComponentByType(panel, FindGameType("MainMenuLoadPanel"));
         if (loadPanel != null) Destroy(loadPanel);
         Component? loadMenu = GetComponentByType(panel, FindGameType("MainMenuLoadMenu"));
@@ -1494,9 +1492,7 @@ public sealed class Plugin : BaseUnityPlugin
         GameObject clone = UnityEngine.Object.Instantiate(template);
         clone.name = name;
         SetParent(clone.transform, parent);
-        clone.transform.localPosition = position;
-        Component? rect = GetComponentByType(clone, FindGameType("UnityEngine.RectTransform"));
-        if (rect != null) SetMember(rect, "sizeDelta", new Vector2(300f, 40f));
+        ConfigureNativeControlRect(clone, position, new Vector2(300f, 40f));
 
         Component? input = GetComponentByType(clone, FindGameType("TMPro.TMP_InputField"));
         if (input == null)
@@ -1521,11 +1517,37 @@ public sealed class Plugin : BaseUnityPlugin
         GameObject label = UnityEngine.Object.Instantiate(template);
         label.name = name;
         SetParent(label.transform, parent);
-        label.transform.localPosition = position;
+        ConfigureNativeControlRect(label, position, new Vector2(320f, 40f));
         SetNativeButtonText(label, value);
         Component? translation = GetComponentByType(label, FindGameType("TranslationLiveUpdate"));
         if (translation != null) Destroy(translation);
         return label;
+    }
+
+    private static void DisableNativeLayout(GameObject root)
+    {
+        if (root == null) return;
+        string[] layoutTypes = { "UnityEngine.UI.LayoutGroup", "UnityEngine.UI.ContentSizeFitter" };
+        foreach (string typeName in layoutTypes)
+        {
+            Type? type = FindGameType(typeName);
+            if (type == null) continue;
+            foreach (Component component in GetComponentsInChildren(root, type))
+                if (component != null) SetMember(component, "enabled", false);
+        }
+    }
+
+    private static void ConfigureNativeControlRect(GameObject control, Vector3 position, Vector2 size)
+    {
+        Component? rect = GetComponentByType(control, FindGameType("UnityEngine.RectTransform"));
+        if (rect == null) return;
+        Vector2 center = new Vector2(0.5f, 0.5f);
+        SetMember(rect, "anchorMin", center);
+        SetMember(rect, "anchorMax", center);
+        SetMember(rect, "pivot", center);
+        SetMember(rect, "sizeDelta", size);
+        SetMember(rect, "anchoredPosition", new Vector2(position.x, position.y));
+        SetMember(rect, "localScale", Vector3.one);
     }
 
     private GameObject CreateRightSideButton(GameObject template, Transform parent,
@@ -1534,16 +1556,13 @@ public sealed class Plugin : BaseUnityPlugin
         GameObject button = UnityEngine.Object.Instantiate(template);
         button.name = name;
         SetParent(button.transform, parent);
-        button.transform.localPosition = position;
-        Component? rect = GetComponentByType(button, FindGameType("UnityEngine.RectTransform"));
-        if (rect != null) SetMember(rect, "sizeDelta", new Vector2(320f, 52f));
+        ConfigureNativeControlRect(button, position, new Vector2(320f, 52f));
         SetNativeButtonText(button, label);
 
-        // Clear any prefab listeners, then use a rectangle-based pointer fallback
-        // for the action itself. The Subnautica menu has rendered cloned buttons
-        // that sometimes never receive EventSystem click events.
-        BindNativeButton(button, null);
-        _nativeButtonFallbacks[button] = callback;
+        // Preserve the actual Unity Button click event instead of relying on
+        // the fallback-only path, which allowed hover highlighting without action.
+        BindNativeButton(button, callback);
+        _nativeButtonFallbacks.Remove(button);
         EnableNativeUiInteraction(button);
         button.SetActive(true);
         Log.LogInfo("Created native multiplayer control " + name +
