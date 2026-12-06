@@ -30,6 +30,8 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketPrivateInventorySnapshot = 11;
     private const byte PacketClientPickupRequest = 12;
     private const byte PacketHostPickupResult = 13;
+    private const byte PacketClientAnimation = 14;
+    private const byte PacketHostAnimation = 15;
     private const int MaximumReplicatedEntities = 2048;
 
     private readonly EventBasedNetListener _listener;
@@ -38,6 +40,9 @@ public sealed class LobbyNetwork : IDisposable
     private readonly Dictionary<ulong, ReplicatedEntityState> _authoritativeEntities =
         new Dictionary<ulong, ReplicatedEntityState>();
     private readonly Dictionary<int, PlayerInventorySnapshot> _playerInventories = new Dictionary<int, PlayerInventorySnapshot>();
+    private readonly Dictionary<int, PlayerAnimationSnapshot> _peerAnimationSnapshots = new Dictionary<int, PlayerAnimationSnapshot>();
+    private readonly Dictionary<int, uint> _receivedAnimationSequences = new Dictionary<int, uint>();
+    private PlayerAnimationSnapshot? _hostAnimationSnapshot;
     private readonly Dictionary<ulong, PickupClaim> _pendingPickupClaims =
         new Dictionary<ulong, PickupClaim>();
     private readonly Dictionary<int, ulong> _lastPickupRequestIds = new Dictionary<int, ulong>();
@@ -57,6 +62,7 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<int, EntityInteractionRequest>? EntityInteractionRequested;
     public event Action<int, InventoryActionRequest>? InventoryActionRequested;
     public event Action<PlayerInventorySnapshot>? PrivateInventorySnapshotReceived;
+    public event Action<int, PlayerAnimationSnapshot>? RemoteAnimationReceived;
     public event Action<int, WorldPickupRequest>? WorldPickupRequested;
     public event Action<WorldPickupResult>? WorldPickupResultReceived;
 
@@ -92,6 +98,7 @@ public sealed class LobbyNetwork : IDisposable
                 BroadcastPlayerCount();
                 SendEntitySnapshotToPeer(peer);
                 SendPrivateInventorySnapshotToPeer(peer);
+                SendAnimationSnapshotsToPeer(peer);
             }
         };
 
@@ -99,6 +106,7 @@ public sealed class LobbyNetwork : IDisposable
         {
             _remoteWorldSightings.Remove(peer.Id);
             _playerInventories.Remove(peer.Id);
+            _peerAnimationSnapshots.Remove(peer.Id);
             _lastPickupRequestIds.Remove(peer.Id);
             var abandonedClaims = new List<ulong>();
             foreach (KeyValuePair<ulong, PickupClaim> claim in _pendingPickupClaims)
@@ -283,6 +291,34 @@ public sealed class LobbyNetwork : IDisposable
                                           : techTypeId == -1 && amount == 0))
                                 WorldPickupResultReceived?.Invoke(
                                     new WorldPickupResult(requestId, networkId, accepted, techTypeId, amount));
+                        }
+                        break;
+
+                    case PacketClientAnimation:
+                        if (_isHost)
+                        {
+                            PlayerAnimationSnapshot snapshot = ReadAnimationSnapshot(reader);
+                            if (!_peerAnimationSnapshots.TryGetValue(peer.Id, out PlayerAnimationSnapshot? previous) ||
+                                snapshot.Sequence > previous.Sequence)
+                            {
+                                _peerAnimationSnapshots[peer.Id] = snapshot;
+                                RemoteAnimationReceived?.Invoke(peer.Id, snapshot);
+                                BroadcastRemoteAnimation(peer.Id, snapshot, peer);
+                            }
+                        }
+                        break;
+
+                    case PacketHostAnimation:
+                        if (!_isHost)
+                        {
+                            int playerId = reader.GetInt();
+                            PlayerAnimationSnapshot snapshot = ReadAnimationSnapshot(reader);
+                            if (!_receivedAnimationSequences.TryGetValue(playerId, out uint previousSequence) ||
+                                snapshot.Sequence > previousSequence)
+                            {
+                                _receivedAnimationSequences[playerId] = snapshot.Sequence;
+                                RemoteAnimationReceived?.Invoke(playerId, snapshot);
+                            }
                         }
                         break;
                 }
@@ -499,6 +535,118 @@ public sealed class LobbyNetwork : IDisposable
         _playerInventories[peerId] = snapshot;
         SendPrivateInventorySnapshot(target, snapshot);
     }
+    /// <summary>
+    /// Clients publish their local Animator parameters to the host. The host relays
+    /// the snapshot to other players; it never asks clients to execute remote game code.
+    /// </summary>
+    public void SendLocalAnimationState(PlayerAnimationSnapshot snapshot)
+    {
+        if (_isHost || _manager == null || _manager.ConnectedPeersCount == 0 || snapshot == null)
+            return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketClientAnimation);
+        WriteAnimationSnapshot(writer, snapshot);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.Sequenced);
+    }
+
+    /// <summary>Host publishes its own animation state to all connected clients.</summary>
+    public void PublishLocalAnimationState(PlayerAnimationSnapshot snapshot)
+    {
+        if (!_isHost || _manager == null || snapshot == null)
+            return;
+        if (_hostAnimationSnapshot != null && snapshot.Sequence <= _hostAnimationSnapshot.Sequence)
+            return;
+        _hostAnimationSnapshot = snapshot;
+        var writer = new NetDataWriter();
+        writer.Put(PacketHostAnimation);
+        writer.Put(-1);
+        WriteAnimationSnapshot(writer, snapshot);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.Sequenced);
+    }
+
+    private void BroadcastRemoteAnimation(int playerId, PlayerAnimationSnapshot snapshot, NetPeer source)
+    {
+        if (_manager == null) return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketHostAnimation);
+        writer.Put(playerId);
+        WriteAnimationSnapshot(writer, snapshot);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            if (peer.Id != source.Id)
+                peer.Send(writer, DeliveryMethod.Sequenced);
+    }
+
+    private void SendAnimationSnapshotsToPeer(NetPeer peer)
+    {
+        if (_hostAnimationSnapshot != null)
+        {
+            var hostWriter = new NetDataWriter();
+            hostWriter.Put(PacketHostAnimation);
+            hostWriter.Put(-1);
+            WriteAnimationSnapshot(hostWriter, _hostAnimationSnapshot);
+            peer.Send(hostWriter, DeliveryMethod.Sequenced);
+        }
+
+        foreach (KeyValuePair<int, PlayerAnimationSnapshot> pair in _peerAnimationSnapshots)
+        {
+            var writer = new NetDataWriter();
+            writer.Put(PacketHostAnimation);
+            writer.Put(pair.Key);
+            WriteAnimationSnapshot(writer, pair.Value);
+            peer.Send(writer, DeliveryMethod.Sequenced);
+        }
+    }
+
+    private static void WriteAnimationSnapshot(NetDataWriter writer, PlayerAnimationSnapshot snapshot)
+    {
+        writer.Put(snapshot.Sequence);
+        writer.Put(snapshot.Parameters.Count);
+        foreach (PlayerAnimationParameter parameter in snapshot.Parameters)
+        {
+            writer.Put(parameter.AnimatorIndex);
+            writer.Put(parameter.NameHash);
+            writer.Put((byte)parameter.Kind);
+            switch (parameter.Kind)
+            {
+                case PlayerAnimationParameterKind.Float: writer.Put(parameter.FloatValue); break;
+                case PlayerAnimationParameterKind.Integer: writer.Put(parameter.IntegerValue); break;
+                case PlayerAnimationParameterKind.Boolean: writer.Put(parameter.BooleanValue); break;
+                default: throw new InvalidOperationException("Unsupported animation parameter kind.");
+            }
+        }
+    }
+
+    private static PlayerAnimationSnapshot ReadAnimationSnapshot(NetDataReader reader)
+    {
+        uint sequence = reader.GetUInt();
+        int count = reader.GetInt();
+        if (count < 0 || count > PlayerAnimationSnapshot.MaximumParameters)
+            throw new InvalidOperationException("Animation parameter count is invalid.");
+
+        var parameters = new List<PlayerAnimationParameter>(count);
+        for (int i = 0; i < count; i++)
+        {
+            byte animatorIndex = reader.GetByte();
+            int nameHash = reader.GetInt();
+            var kind = (PlayerAnimationParameterKind)reader.GetByte();
+            float floatValue = 0f;
+            int integerValue = 0;
+            bool booleanValue = false;
+            switch (kind)
+            {
+                case PlayerAnimationParameterKind.Float: floatValue = reader.GetFloat(); break;
+                case PlayerAnimationParameterKind.Integer: integerValue = reader.GetInt(); break;
+                case PlayerAnimationParameterKind.Boolean: booleanValue = reader.GetBool(); break;
+                default: throw new InvalidOperationException("Animation parameter type is invalid.");
+            }
+            parameters.Add(new PlayerAnimationParameter(animatorIndex, nameHash,
+                kind, floatValue, integerValue, booleanValue));
+        }
+        return new PlayerAnimationSnapshot(sequence, parameters);
+    }
+
     /// <summary>Client asks the host to claim a world pickup by stable network ID only.</summary>
     public void SendWorldPickupRequest(WorldPickupRequest request)
     {
@@ -790,6 +938,9 @@ public sealed class LobbyNetwork : IDisposable
         _remoteWorldSightings.Clear();
         _authoritativeEntities.Clear();
         _playerInventories.Clear();
+        _peerAnimationSnapshots.Clear();
+        _receivedAnimationSequences.Clear();
+        _hostAnimationSnapshot = null;
         _pendingPickupClaims.Clear();
         _lastPickupRequestIds.Clear();
         RoomCode = string.Empty;
