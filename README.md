@@ -2,39 +2,39 @@
 
 An independent multiplayer mod prototype for the original Subnautica. The target is **up to 3 players total** (one host and two clients).
 
-This project is being developed from scratch and does not use Nitrox source code. Its networking layer does not depend on Steamworks or Epic Online Services, with a goal of supporting Steam, Epic Games, and standalone installations. Compatibility with every game build has not yet been verified; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
-
 ## Current status: 0.1.6 - selectable host network interface
 
-The first milestone adds:
-- A BepInEx plugin entry point.
-- A small in-game lobby panel, with a configurable F6 hotkey and a persistent mouse-accessible show/hide control.
-- Detect active local IPv4 adapters, including Radmin VPN when its adapter is active.
-- Select the local IPv4 address to host on; the UDP listener binds to that exact interface and displays the selected address.
-- Host a room on UDP port `27015`.
-- Join a host by IP address and an 8-character room code.
-- A three-player room limit (host + two clients).
-- Basic connection status and player-count messages.
-- A generated room code to keep random players from joining a hosted lobby.
-- Basic remote position and yaw relay at 10 updates per second.
-- Temporary capsule representations for other players, with smoothing.
+The current prototype includes:
+- BepInEx plugin with an in-game lobby panel.
+- Automatic detection of active IPv4 adapters, including Radmin VPN when its adapter is active.
+- Selectable host IP; the UDP server binds to the selected local IPv4 interface.
+- Join by host IP and 8-character room code.
+- Three-player limit (host + two clients).
+- Basic player position/yaw relay and temporary debug capsules.
 
-**Important:** this is an early multiplayer prototype. It relays basic player position and yaw and displays debug capsules, but it does not yet use the real player model/animations or synchronize inventory, creatures, bases, vehicles, or shared world state. The standalone network assembly builds and passes a local host-client pose relay smoke test in GitHub Actions. The F6 shortcut now uses BepInEx's KeyboardShortcut input abstraction, and the panel has a persistent mouse-accessible fallback button. The BepInEx plugin still needs a local build and in-game verification against an actual Subnautica installation.
+**Important:** this is an early prototype. It does not yet synchronize inventory, creatures, bases, vehicles, or shared world state. The full plugin still needs in-game testing against the target Subnautica build. CI compiles it against compile-only API stubs, so that build is not proof of runtime compatibility with every game version.
 
-## Build
+## Windows installer
 
-See [docs/BUILDING.md](docs/BUILDING.md) for requirements and commands.
+The repository includes a self-contained Windows installer project in `installer/`. The GitHub Actions workflow builds:
+- `SubnauticaTogetherSetup.exe` - a standalone installer; the friend does not need .NET SDK.
+- `SubnauticaTogether-Mod.zip` - the three required plugin DLL files.
+
+The installer searches common Steam/Epic locations, allows manual folder selection, checks for BepInEx, downloads a Subnautica BepInEx pack if missing, downloads the current mod package, verifies files, retries failed downloads, and preserves backups before replacing an existing mod folder. It writes progress and errors into its log.
+
+The latest installer and mod package are attached to the GitHub release tagged `setup-latest`:
+https://github.com/StepanMalikov/SubnauticaTogether/releases/tag/setup-latest
+
+**Note:** no installer can guarantee that every failure will fix itself. Network outages, unsupported game builds, missing permissions, antivirus interference, or corrupted game files may still require manual action. The installer avoids deleting existing files without backups.
+
+## Build the mod manually
+
+See [docs/BUILDING.md](docs/BUILDING.md).
+
+## Compatibility
+
+The mod uses direct IP/UDP networking and does not depend on Steamworks or Epic Online Services. Players still need compatible Subnautica builds and matching mod protocol versions. See [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md).
-
-## Planned architecture
-
-- Host-authoritative shared world state.
-- Versioned network messages.
-- Stable player IDs.
-- Separate systems for player presence, world objects, inventory, creatures, construction, and vehicles.
-- Three players maximum, including the host.
-
-For Radmin VPN, both players must be in the same Radmin network. The host selects the address marked [Radmin] and shares that exact address and the room code. A normal LAN adapter address is only useful to players who can reach that LAN. The first prototype uses direct IP/UDP. Internet matchmaking and NAT traversal are not part of this milestone.
