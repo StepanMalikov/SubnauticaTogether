@@ -33,6 +33,10 @@
       <HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.PhysicsModule">
       <HintPath>$(ManagedDir)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
@@ -44,6 +48,7 @@
     <Error Condition="!Exists('$(BepInExDir)\core\BepInEx.dll')" Text="BepInEx.dll not found. Install BepInEx 5 into the Subnautica folder first." />
     <Error Condition="!Exists('$(ManagedDir)\UnityEngine.CoreModule.dll')" Text="UnityEngine.CoreModule.dll not found. Check GameDir." />
     <Error Condition="!Exists('$(ManagedDir)\UnityEngine.PhysicsModule.dll')" Text="UnityEngine.PhysicsModule.dll not found. This game build may use an unsupported Unity layout." />
+    <Error Condition="!Exists('$(ManagedDir)\UnityEngine.InputLegacyModule.dll')" Text="UnityEngine.InputLegacyModule.dll not found. This game build does not expose the legacy keyboard input module required by the F6 hotkey." />
   </Target>
 
   <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(GameDir)' != '' and Exists('$(BepInExDir)\core\BepInEx.dll')">
