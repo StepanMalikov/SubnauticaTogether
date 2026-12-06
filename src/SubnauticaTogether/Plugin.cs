@@ -26,6 +26,11 @@ public sealed class Plugin : BaseUnityPlugin
     private readonly Dictionary<string, RemoteWorldMarker> _remoteWorldMarkers = new Dictionary<string, RemoteWorldMarker>();
     private readonly List<HostAddressOption> _hostAddresses = new List<HostAddressOption>();
     private readonly List<WorldObjectSnapshot> _latestWorldSnapshot = new List<WorldObjectSnapshot>();
+    private readonly List<WorldObjectSnapshot> _latestBeaconSnapshot = new List<WorldObjectSnapshot>();
+    private readonly WorldEntityTracker _worldEntityTracker = new WorldEntityTracker();
+    private readonly Dictionary<ulong, ReplicatedEntityState> _replicatedWorldEntities = new Dictionary<ulong, ReplicatedEntityState>();
+    private readonly Dictionary<ulong, int> _mapEntityIds = new Dictionary<ulong, int>();
+    private int _nextMapEntityId = int.MinValue;
     private string _friendAddress = "";
     private bool _addressListOpen;
     private int _selectedHostAddress;
@@ -56,6 +61,7 @@ public sealed class Plugin : BaseUnityPlugin
         _network.RemotePlayerLeft += RemoveRemotePlayer;
         _network.ConnectionLost += OnConnectionLost;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
+        _network.EntityStateReceived += OnReplicatedEntityState;
         RefreshHostAddresses();
         Log.LogInfo($"{PluginName} {PluginVersion} loaded. Unity {Application.unityVersion}; game {Application.version}.");
     }
@@ -96,7 +102,6 @@ public sealed class Plugin : BaseUnityPlugin
             if (!_network.IsHost)
             {
                 List<WorldObjectSnapshot> sightings = ScanWorldObjects("Beacon", WorldObjectKind.Beacon, 96, 500f);
-                sightings.AddRange(ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f));
                 _network.SendClientWorldSightings(sightings);
             }
             _nextMapMarkerSend = Time.unscaledTime + 2f;
@@ -105,9 +110,8 @@ public sealed class Plugin : BaseUnityPlugin
         if (_network != null && _network.IsHost && _localPlayer != null && Time.unscaledTime >= _nextWorldSync)
         {
             List<WorldObjectSnapshot> objects = ScanWorldObjects("Beacon", WorldObjectKind.Beacon, 96, 500f);
-            List<WorldObjectSnapshot> creatures = ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f);
-            objects.AddRange(creatures);
             _network.BroadcastWorldSnapshot(objects);
+            SyncNearbyWorldEntities();
             _nextWorldSync = Time.unscaledTime + 2f;
         }
 
@@ -150,6 +154,27 @@ public sealed class Plugin : BaseUnityPlugin
         return result;
     }
 
+    private void SyncNearbyWorldEntities()
+    {
+        if (_network == null || !_network.IsHost || _localPlayer == null) return;
+
+        List<WorldObjectSnapshot> creatures =
+            ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f);
+        var seen = new HashSet<int>();
+
+        foreach (WorldObjectSnapshot creature in creatures)
+        {
+            seen.Add(creature.ObjectId);
+            ReplicatedEntityState state = _worldEntityTracker.Observe(
+                creature.ObjectId, ReplicatedEntityKind.Creature, creature.Label,
+                creature.X, creature.Y, creature.Z, creature.Yaw);
+            _network.PublishEntityState(state);
+        }
+
+        foreach (ReplicatedEntityState despawn in _worldEntityTracker.CompleteScan(seen))
+            _network.PublishEntityState(despawn);
+    }
+
     private static Type? FindGameType(string typeName)
     {
         foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -162,46 +187,103 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnWorldSnapshot(IReadOnlyList<WorldObjectSnapshot> snapshot)
     {
-        _latestWorldSnapshot.Clear();
+        _latestBeaconSnapshot.Clear();
         var seen = new HashSet<string>();
         foreach (WorldObjectSnapshot item in snapshot)
         {
+            if (item.Kind != WorldObjectKind.Beacon) continue;
             string key = item.OwnerId + ":" + item.ObjectId;
             seen.Add(key);
-            _latestWorldSnapshot.Add(item);
+            _latestBeaconSnapshot.Add(item);
 
             if (_network?.IsHost == true && item.OwnerId == -1) continue;
-
-            if (!_remoteWorldMarkers.TryGetValue(key, out RemoteWorldMarker? marker))
-            {
-                PrimitiveType primitive = item.Kind == WorldObjectKind.Beacon ? PrimitiveType.Sphere : PrimitiveType.Capsule;
-                GameObject visual = GameObject.CreatePrimitive(primitive);
-                visual.name = "SubnauticaTogether_" + item.Kind + "_" + key;
-                visual.transform.localScale = item.Kind == WorldObjectKind.Beacon
-                    ? new Vector3(0.35f, 0.35f, 0.35f)
-                    : new Vector3(0.45f, 0.65f, 0.45f);
-                Collider? collider = visual.GetComponent<Collider>();
-                if (collider != null) collider.enabled = false;
-                Renderer? renderer = visual.GetComponent<Renderer>();
-                if (renderer != null)
-                    renderer.material.color = item.Kind == WorldObjectKind.Beacon
-                        ? new Color(0.1f, 0.75f, 1f)
-                        : new Color(1f, 0.25f, 0.18f);
-                marker = new RemoteWorldMarker(visual.transform);
-                _remoteWorldMarkers[key] = marker;
-            }
-
-            marker.SetTarget(new Vector3(item.X, item.Y, item.Z), Quaternion.Euler(0f, item.Yaw, 0f));
+            UpsertWorldMarker(key, item.Kind,
+                new Vector3(item.X, item.Y, item.Z), item.Yaw);
         }
 
         var stale = new List<string>();
         foreach (string key in _remoteWorldMarkers.Keys)
-            if (!seen.Contains(key)) stale.Add(key);
+            if (!key.StartsWith("entity:", StringComparison.Ordinal) && !seen.Contains(key))
+                stale.Add(key);
         foreach (string key in stale)
         {
             RemoteWorldMarker marker = _remoteWorldMarkers[key];
             if (marker.Transform != null) Destroy(marker.Transform.gameObject);
             _remoteWorldMarkers.Remove(key);
+        }
+
+        RebuildLatestWorldSnapshot();
+    }
+
+    private void OnReplicatedEntityState(ReplicatedEntityState state)
+    {
+        if (state.Kind != ReplicatedEntityKind.Creature &&
+            state.Kind != ReplicatedEntityKind.WorldResource &&
+            state.Kind != ReplicatedEntityKind.Interactable)
+            return;
+
+        string markerKey = "entity:" + state.NetworkId.ToString("X16");
+        if (state.Operation == ReplicatedEntityOperation.Despawn)
+        {
+            _replicatedWorldEntities.Remove(state.NetworkId);
+            if (_remoteWorldMarkers.TryGetValue(markerKey, out RemoteWorldMarker? oldMarker))
+            {
+                if (oldMarker.Transform != null) Destroy(oldMarker.Transform.gameObject);
+                _remoteWorldMarkers.Remove(markerKey);
+            }
+            _mapEntityIds.Remove(state.NetworkId);
+            RebuildLatestWorldSnapshot();
+            return;
+        }
+
+        _replicatedWorldEntities[state.NetworkId] = state;
+        if (!_mapEntityIds.ContainsKey(state.NetworkId))
+            _mapEntityIds[state.NetworkId] = _nextMapEntityId++;
+
+        WorldObjectKind markerKind = state.Kind == ReplicatedEntityKind.Creature
+            ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
+        UpsertWorldMarker(markerKey, markerKind,
+            new Vector3(state.X, state.Y, state.Z), state.Yaw);
+        RebuildLatestWorldSnapshot();
+    }
+
+    private void UpsertWorldMarker(string key, WorldObjectKind kind, Vector3 position, float yaw)
+    {
+        if (!_remoteWorldMarkers.TryGetValue(key, out RemoteWorldMarker? marker))
+        {
+            PrimitiveType primitive = kind == WorldObjectKind.Beacon
+                ? PrimitiveType.Sphere : PrimitiveType.Capsule;
+            GameObject visual = GameObject.CreatePrimitive(primitive);
+            visual.name = "SubnauticaTogether_" + kind + "_" + key;
+            visual.transform.localScale = kind == WorldObjectKind.Beacon
+                ? new Vector3(0.35f, 0.35f, 0.35f)
+                : new Vector3(0.45f, 0.65f, 0.45f);
+            Collider? collider = visual.GetComponent<Collider>();
+            if (collider != null) collider.enabled = false;
+            Renderer? renderer = visual.GetComponent<Renderer>();
+            if (renderer != null)
+                renderer.material.color = kind == WorldObjectKind.Beacon
+                    ? new Color(0.1f, 0.75f, 1f)
+                    : new Color(1f, 0.25f, 0.18f);
+            marker = new RemoteWorldMarker(visual.transform);
+            _remoteWorldMarkers[key] = marker;
+        }
+
+        marker.SetTarget(position, Quaternion.Euler(0f, yaw, 0f));
+    }
+
+    private void RebuildLatestWorldSnapshot()
+    {
+        _latestWorldSnapshot.Clear();
+        _latestWorldSnapshot.AddRange(_latestBeaconSnapshot);
+        foreach (KeyValuePair<ulong, ReplicatedEntityState> pair in _replicatedWorldEntities)
+        {
+            ReplicatedEntityState state = pair.Value;
+            int localMapId = _mapEntityIds[pair.Key];
+            WorldObjectKind kind = state.Kind == ReplicatedEntityKind.Creature
+                ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
+            _latestWorldSnapshot.Add(new WorldObjectSnapshot(-1, localMapId, kind,
+                state.Payload, state.X, state.Y, state.Z, state.Yaw));
         }
     }
 
@@ -352,6 +434,11 @@ public sealed class Plugin : BaseUnityPlugin
             if (marker.Transform != null) Destroy(marker.Transform.gameObject);
         _remoteWorldMarkers.Clear();
         _latestWorldSnapshot.Clear();
+        _latestBeaconSnapshot.Clear();
+        _replicatedWorldEntities.Clear();
+        _mapEntityIds.Clear();
+        _worldEntityTracker.Reset();
+        _nextMapEntityId = int.MinValue;
     }
 
     private void OnGUI()
