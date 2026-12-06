@@ -44,6 +44,15 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update()
     {
+        // Read the hotkey in Update, not OnGUI. Unity may invoke OnGUI several
+        // times per frame for Layout/Repaint/input events; keep input polling
+        // separate from the IMGUI rendering loop.
+        if (Input.GetKeyDown(KeyCode.F6))
+        {
+            _windowOpen = !_windowOpen;
+            Log.LogInfo($"Multiplayer window toggled: {_windowOpen}");
+        }
+
         _network?.PollEvents();
 
         if (_localPlayer == null && Time.unscaledTime >= _nextPlayerLookup)
@@ -135,14 +144,6 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnGUI()
     {
-        Event currentEvent = Event.current;
-        if (currentEvent.type == EventType.KeyDown && currentEvent.keyCode == KeyCode.F6)
-        {
-            _windowOpen = !_windowOpen;
-            currentEvent.Use();
-            Log.LogInfo($"Multiplayer window toggled: {_windowOpen}");
-        }
-
         if (!_guiLogged)
         {
             _guiLogged = true;
