@@ -19,5 +19,7 @@ jobs:
         run: dotnet restore tests/NetworkSmokeTest/NetworkSmokeTest.csproj
       - name: Build network layer
         run: dotnet build tests/NetworkSmokeTest/NetworkSmokeTest.csproj --configuration Release --no-restore
+      - name: Build plugin against compile-only game stubs
+        run: dotnet build src/SubnauticaTogether/SubnauticaTogether.csproj --configuration Release -p:UseGameStubs=true
       - name: Run local host-client smoke test
         run: dotnet run --project tests/NetworkSmokeTest/NetworkSmokeTest.csproj --configuration Release --no-build
