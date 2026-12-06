@@ -862,8 +862,10 @@ public sealed class Plugin : BaseUnityPlugin
         {
             object? pickupableFlag = GetMember(pickupable, "isPickupable");
             object? destroyedFlag = GetMember(pickupable, "isDestroyed");
+            object? attachedFlag = GetMember(pickupable, "attached");
             canPickup = Convert.ToBoolean(pickupableFlag) &&
-                !Convert.ToBoolean(destroyedFlag);
+                !Convert.ToBoolean(destroyedFlag) &&
+                !Convert.ToBoolean(attachedFlag);
 
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             Type type = pickupable.GetType();
