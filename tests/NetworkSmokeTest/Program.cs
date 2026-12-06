@@ -338,7 +338,7 @@ host.EntityInteractionRequested += (peerId, request) =>
 host.InventoryActionRequested += (peerId, request) =>
 {
     if (peerId >= 0 && request.Action == InventoryAction.Move &&
-        request.Slot == 0 && request.TargetSlot == 4 &&
+        request.Slot == 1 && request.TargetSlot == 4 &&
         request.TechType == "Titanium" && request.Amount == 3)
     {
         acceptedInventoryActionCount++;
@@ -453,7 +453,7 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
     if (clientConnected && !inventoryActionSent)
     {
         client.SendInventoryActionRequest(new InventoryActionRequest(
-            InventoryAction.Move, 0, 4, "Titanium", 3));
+            InventoryAction.Move, 1, 4, "Titanium", 3));
         inventoryActionSent = true;
     }
 
