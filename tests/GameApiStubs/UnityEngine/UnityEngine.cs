@@ -15,6 +15,7 @@ namespace UnityEngine
         public GameObject gameObject => null;
         public T GetComponent<T>() where T : Component, new() => new T();
         public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component => Array.Empty<T>();
+        public T[] GetComponents<T>() where T : Component => Array.Empty<T>();
     }
     public class Behaviour : Component { public bool enabled { get; set; } = true; }
     public class MonoBehaviour : Behaviour { }
@@ -26,6 +27,9 @@ namespace UnityEngine
         public Quaternion rotation { get; set; }
         public string name { get; set; } = string.Empty;
         public Transform Find(string childName) => null;
+        public Transform parent { get; set; }
+        public int childCount => 0;
+        public Transform GetChild(int index) => null;
     }
     public class GameObject : Object
     {
