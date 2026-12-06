@@ -22,11 +22,14 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 
 ## Milestone 0.3 - shared map and creature sightings
 - [x] Versioned-in-code packet types for beacon marker reports and world snapshots
-- [x] Client beacon and creature sightings are relayed through the host
-- [x] Host publishes nearby creature position sightings
+- [x] Client beacon sightings are relayed through the host
+- [x] Host assigns stable network IDs to nearby loaded creatures
+- [x] Host publishes creature spawn/state/despawn lifecycle updates
+- [x] Late joiners receive current tracked creature states
+- [x] Shared map consumes host-authoritative creature states
 - [x] Shared local radar window for beacons and creature sightings
 - [ ] Verify Beacon and Creature reflection discovery against the target game build
-- [ ] Replace visual proxies with real replicated game objects
+- [ ] Replace creature map markers with real game creature instances and host-authoritative AI
 
 ## Milestone 0.4 - authoritative entity transport
 - [x] Stable network entity IDs and typed entity states
@@ -40,6 +43,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [ ] Verify spawn/despawn/state reconciliation in a live game session
 
 ## Milestone 0.5 - shared world
+- [x] Host-side nearby creature identity and lifecycle tracker (loaded host-side objects only)
 - [ ] Synchronize inventory and interactable object state
 - [ ] Shared construction and base modules
 - [ ] Seamoth, Prawn Suit and Cyclops synchronization
@@ -49,7 +53,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 See [ENTITY_REPLICATION.md](ENTITY_REPLICATION.md) for the protocol contract and explicit implementation gaps.
 
 ## Networking rules
-- The host is authoritative for creature sightings and shared marker snapshots.
+- The host is authoritative for tracked nearby creature lifecycle states and shared beacon sightings; creature AI is not synchronized yet.
 - The room has at most three total players.
 - All network messages are bounded and validated before use.
 - Direct IP/UDP is the first transport; NAT traversal and public matchmaking are later work.
