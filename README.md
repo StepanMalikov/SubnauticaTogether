@@ -4,11 +4,13 @@ An independent multiplayer mod prototype for the original Subnautica. The target
 
 This project is being developed from scratch and does not use Nitrox source code. Its networking layer does not depend on Steamworks or Epic Online Services, with a goal of supporting Steam, Epic Games, and standalone installations. Compatibility with every game build has not yet been verified; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
-## Current status: 0.1.5 - UI hotkey reliability update
+## Current status: 0.1.6 - selectable host network interface
 
 The first milestone adds:
 - A BepInEx plugin entry point.
 - A small in-game lobby panel, with a configurable F6 hotkey and a persistent mouse-accessible show/hide control.
+- Detect active local IPv4 adapters, including Radmin VPN when its adapter is active.
+- Select the local IPv4 address to host on; the UDP listener binds to that exact interface and displays the selected address.
 - Host a room on UDP port `27015`.
 - Join a host by IP address and an 8-character room code.
 - A three-player room limit (host + two clients).
@@ -35,4 +37,4 @@ See [docs/ROADMAP.md](docs/ROADMAP.md).
 - Separate systems for player presence, world objects, inventory, creatures, construction, and vehicles.
 - Three players maximum, including the host.
 
-The first prototype uses direct IP/UDP. Internet matchmaking and NAT traversal are not part of milestone 0.1.
+For Radmin VPN, both players must be in the same Radmin network. The host selects the address marked [Radmin] and shares that exact address and the room code. A normal LAN adapter address is only useful to players who can reach that LAN. The first prototype uses direct IP/UDP. Internet matchmaking and NAT traversal are not part of this milestone.
