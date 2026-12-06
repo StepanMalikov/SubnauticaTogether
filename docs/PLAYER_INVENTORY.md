@@ -10,26 +10,25 @@ The following data is private to the owning player and must never be broadcast t
 - personal storage/container contents;
 - player-specific save data.
 
-## Implemented network layer
+## Implemented game and network adapters
 
-- `PlayerInventorySnapshot` is a bounded, validated snapshot model (up to 64 stacks, 64 slots, bounded TechType identifiers and stack amounts, no duplicate slot indices).
-- Client-reported snapshots are stored separately from host-published private snapshots, keyed by connected peer ID; a newly connected peer receives only its own host-published snapshot.
-- Inventory action packets are client intents. The host receives the sender's peer ID; game-side validation and application for move/drop/use/equip remain unfinished.
-- The plugin scans actual `Pickupable` components on the host, reads their `GetTechName` / `GetTechType` values and assigns stable host network IDs.
-- The plugin intercepts client `Pickupable.OnHandClick`: the client checks `AllowedToPickUp`, identifies the matching host-tracked item by TechType and position, and sends only its network ID.
-- The host checks that the tracked Pickupable still exists, remains pickupable, matches the recorded TechType and is within 5 metres of the requesting player's last network position.
+- `PlayerInventorySnapshot` is bounded and validates up to 64 entries, slot uniqueness, TechType identifiers, amounts, and the main-grid capacity (1–64 cells).
+- Harmony postfixes observe Subnautica's real `Inventory.OnAddItem/OnRemoveItem/OnEquip/OnUnequip`, `ItemsContainer.NotifyAddItem/NotifyRemoveItem`, and `Equipment.NotifyEquip/NotifyUnequip` methods.
+- After a short debounce, the client enumerates its own main inventory and equipment through the game's `Inventory.Get()`, `ItemsContainer`, and `Equipment` APIs, then sends a private snapshot to the host.
+- The host keeps client-reported snapshots separate from host-published snapshots. Client inventories are keyed by connected peer ID and are never broadcast to the other players.
+- The host uses the reported main-grid capacity to reject a pickup when no cell is available and reserves capacity while accepted pickups are awaiting a fresh snapshot.
+- The plugin intercepts client `Pickupable.OnHandClick`. The client checks `AllowedToPickUp`, identifies the matching host-tracked item by TechType and position, and sends only its network ID.
+- The host validates that the tracked item still exists, remains pickupable, matches the recorded TechType, and is within 5 metres of the requesting player's last network position.
 - On approval, the host removes the world item and broadcasts its despawn; the requesting client invokes the game's original `OnHandClick` locally so the normal Subnautica inventory path grants the item to that player only.
-- Other clients remove their matching local world-item replica after receiving the host's despawn. The accepted TechType/count result is sent only to the requesting peer; rejected results contain no item grant.
+- Other clients remove their matching world-item replica after receiving the host's despawn. The accepted item grant is sent only to the requesting peer.
 
 ## Explicit implementation gaps
 
-The pickup path is now wired to the target build's `Pickupable` API, but it is not yet live-game verified:
-- The client performs the game's `AllowedToPickUp` check before requesting approval; inventory-full and race conditions still need validation in a real two-client session.
-- The host validates item identity, availability, TechType and a 5 m distance using the latest relayed player position. It does not yet have a complete server-side mirror of each remote player's inventory capacity.
-- The requesting client invokes the native `OnHandClick` only after host approval; this preserves the game's own item/inventory behavior, but the result still needs live testing for full inventory, failed pickup and disconnect timing.
-- Drop, move, use, equip, quick-slot, equipment and container operations still need game-side adapters.
-- The current snapshot model covers basic stacks only; equipment, quick slots and nested containers are not represented yet.
-- Snapshots are held in host memory by transient peer ID. They are not durable across host restarts and do not yet reconnect to a stable player identity after a disconnect.
+This is a first working integration layer, not a finished inventory system:
+- The owner snapshot is a client report used for capacity checks; the host does not yet simulate every inventory transaction or restore the snapshot into a new local save.
+- The capacity check is conservative: it uses the main grid's reported cell count and does not fully model item footprints, container-specific rules, or all equipment-only pickup cases.
+- Drop, move, use, quick-slot binding/selection, held-tool model synchronization, and nested storage operations still need game-side adapters.
+- The host stores snapshots by transient peer ID only. They are not durable across host restarts and do not reconnect to a stable player identity after disconnect.
 - Host's own local inventory remains local to the host process; it is not part of remote peer snapshot storage.
 
 ## Required live validation
