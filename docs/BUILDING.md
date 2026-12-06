@@ -8,7 +8,15 @@
 
 ## Build
 
-Open a terminal in the repository folder and run:
+The easiest Windows build is:
+
+```powershell
+.\scripts\build.ps1 -GameDir "D:\Games\Subnautica"
+```
+
+Replace the example path with the folder that contains `Subnautica.exe`. The script checks the game/BepInEx files, builds the solution, and copies the plugin dependencies into `BepInEx\plugins\SubnauticaTogether`.
+
+Alternatively, open a terminal in the repository folder and run:
 
 ```powershell
 dotnet restore .\SubnauticaTogether.sln
