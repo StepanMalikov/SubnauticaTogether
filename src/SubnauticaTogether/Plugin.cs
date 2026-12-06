@@ -983,6 +983,10 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (!result.Accepted)
         {
+            // If another player won the race, the host despawned this item before
+            // our rejection arrived. Remove only that now-stale local replica.
+            if (!_replicatedWorldEntities.ContainsKey(pending.NetworkId))
+                ForgetApprovedPickupReplica(pending, true);
             _status = "Сервер отклонил подбор предмета";
             return;
         }
@@ -2087,16 +2091,19 @@ public sealed class Plugin : BaseUnityPlugin
                 pending.NetworkId == state.NetworkId);
             if (_replicatedPickupables.TryGetValue(state.NetworkId, out Component? replica))
             {
-                _replicatedPickupables.Remove(state.NetworkId);
                 if (_network?.IsHost == true)
                 {
+                    _replicatedPickupables.Remove(state.NetworkId);
                     _spawnedPickupableReplicas.Remove(state.NetworkId);
                 }
                 else if (!pickupPending)
                 {
+                    _replicatedPickupables.Remove(state.NetworkId);
                     _spawnedPickupableReplicas.Remove(state.NetworkId);
                     if (replica != null) UnityEngine.Object.Destroy(replica.gameObject);
                 }
+                // Keep the replica reference while our request is pending. The
+                // result packet decides whether it becomes inventory or is removed.
             }
             else if (_network?.IsHost != true && !pickupPending)
             {
