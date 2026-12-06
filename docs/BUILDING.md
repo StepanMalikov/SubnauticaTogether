@@ -34,5 +34,7 @@ GitHub Actions automatically restores and compiles the platform-independent netw
 ## Current prototype limitations
 - The lobby uses UDP port 27015.
 - Direct IP connectivity is intended for the first test. Internet connections may require router port forwarding or a VPN/LAN overlay.
-- The current milestone synchronizes lobby connectivity only. It does not yet synchronize the game world, player avatars, inventory, creatures, or vehicles.
+- The current milestone synchronizes lobby connectivity only.
+- Hosts generate an 8-character room code; clients must enter it along with the host IP.
+- The network assembly has passed its GitHub Actions build. The complete BepInEx plugin has not yet been compiled against your local game files. It does not yet synchronize the game world, player avatars, inventory, creatures, or vehicles.
 - Every player must use a compatible mod build.
