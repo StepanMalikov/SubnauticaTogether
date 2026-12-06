@@ -6,11 +6,25 @@ using var client = new LobbyNetwork();
 
 bool clientConnected = false;
 bool hostReceivedClientPose = false;
+bool hostReceivedClientMotion = false;
+bool clientReceivedHostMotion = false;
 bool clientReceivedHostPose = false;
 bool clientReceivedWorldSnapshot = false;
 bool hostReceivedCreatureSighting = false;
 bool clientReceivedReplicatedEntity = false;
 bool hostReceivedInteractionRequest = false;
+
+host.RemotePlayerMotionReceived += (id, x, y, z, yaw, vx, vy, vz) =>
+{
+    if (id >= 0 && Math.Abs(vx - 1.5f) < 0.01f && Math.Abs(vy - 2.5f) < 0.01f && Math.Abs(vz - 3.5f) < 0.01f)
+        hostReceivedClientMotion = true;
+};
+
+client.RemotePlayerMotionReceived += (id, x, y, z, yaw, vx, vy, vz) =>
+{
+    if (id == -1 && Math.Abs(vx - 4f) < 0.01f && Math.Abs(vy - 5f) < 0.01f && Math.Abs(vz - 6f) < 0.01f)
+        clientReceivedHostMotion = true;
+};
 
 host.RemotePoseReceived += (id, x, y, z, yaw) =>
 {
@@ -112,7 +126,7 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
 
     if (clientConnected && !clientPoseSent)
     {
-        client.SendLocalPose(1.25f, 2.5f, 3.75f, 45f);
+        client.SendLocalPose(1.25f, 2.5f, 3.75f, 45f, 1.5f, 2.5f, 3.5f);
         clientPoseSent = true;
     }
 
@@ -137,11 +151,11 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
 
     if (hostReceivedClientPose && !hostPoseSent)
     {
-        host.SendLocalPose(10f, 20f, 30f, 90f);
+        host.SendLocalPose(10f, 20f, 30f, 90f, 4f, 5f, 6f);
         hostPoseSent = true;
     }
 
-    if (hostReceivedClientPose && clientReceivedHostPose && clientReceivedWorldSnapshot && hostReceivedCreatureSighting && clientReceivedReplicatedEntity && hostReceivedInteractionRequest)
+    if (hostReceivedClientPose && hostReceivedClientMotion && clientReceivedHostPose && clientReceivedHostMotion && clientReceivedWorldSnapshot && hostReceivedCreatureSighting && clientReceivedReplicatedEntity && hostReceivedInteractionRequest)
         break;
 
     Thread.Sleep(5);
@@ -151,6 +165,18 @@ if (!hostReceivedClientPose)
 {
     Console.Error.WriteLine("Host did not receive the client's player pose.");
     return 2;
+}
+
+if (!hostReceivedClientMotion)
+{
+    Console.Error.WriteLine("Host did not receive the client's locomotion velocity.");
+    return 8;
+}
+
+if (!clientReceivedHostMotion)
+{
+    Console.Error.WriteLine("Client did not receive the host's locomotion velocity.");
+    return 9;
 }
 
 if (!clientReceivedHostPose)
@@ -183,5 +209,5 @@ if (!hostReceivedInteractionRequest)
     return 7;
 }
 
-Console.WriteLine("PASS: lobby, pose relay, world sightings, host-authoritative entity spawn, and client interaction request.");
+Console.WriteLine("PASS: lobby, pose and velocity relay, world sightings, host-authoritative entity spawn, and client interaction request.");
 return 0;
