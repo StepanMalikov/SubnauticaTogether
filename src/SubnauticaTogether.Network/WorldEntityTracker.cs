@@ -27,6 +27,7 @@ public sealed class WorldEntityTracker
         string label, float x, float y, float z, float yaw)
     {
         if (kind != ReplicatedEntityKind.Creature &&
+            kind != ReplicatedEntityKind.Item &&
             kind != ReplicatedEntityKind.Beacon &&
             kind != ReplicatedEntityKind.WorldResource &&
             kind != ReplicatedEntityKind.Interactable)
