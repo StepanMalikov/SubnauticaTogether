@@ -32,7 +32,8 @@ The following data is private to the owning player and must never be broadcast t
 This is a first working integration layer, not a finished inventory system:
 - The owner snapshot is a client report used for capacity checks; the host does not yet simulate every inventory transaction or restore the snapshot into a new local save.
 - Capacity validation accounts for the footprint area of reported main-grid items, but does not yet reproduce all placement, container-specific, stack, or equipment-only pickup rules.
-- Drop, move, use, quick-slot binding/selection, held-tool model synchronization, and nested storage operations still need game-side adapters.
+- The plugin hooks the native `Pickupable.Drop` method (three-argument overload) after the game's own drop operation. Clients send the resulting TechType and world transform to the host; the host rejects stale/duplicate requests, checks the reported owner inventory and player proximity, consumes one reported item, creates the authoritative prefab, and publishes its world entity state. The dropping client reuses its already-dropped local object when the host state arrives.
+- Move, use, quick-slot binding/selection, held-tool model synchronization, and nested storage operations still need game-side adapters.
 - Prefab creation and pickup-replica reconciliation are compiled but still require live validation in the target Subnautica build. The host can only scan world objects currently loaded in its own scene around connected player positions.
 - The host stores snapshots by transient peer ID only. They are not durable across host restarts and do not reconnect to a stable player identity after disconnect.
 - Host's own local inventory remains local to the host process; it is not part of remote peer snapshot storage.
