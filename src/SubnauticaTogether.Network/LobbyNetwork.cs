@@ -598,10 +598,11 @@ public sealed class LobbyNetwork : IDisposable
 
     private static int CountMainInventorySlots(PlayerInventorySnapshot snapshot)
     {
-        int count = 0;
+        int occupiedCells = 0;
         foreach (InventoryStack stack in snapshot.Stacks)
-            if (stack.Slot < snapshot.Capacity) count++;
-        return count;
+            if (stack.Slot < snapshot.Capacity)
+                occupiedCells += stack.Area;
+        return occupiedCells;
     }
 
     /// <summary>
@@ -909,6 +910,8 @@ public sealed class LobbyNetwork : IDisposable
             writer.Put(stack.Slot);
             writer.Put(stack.TechType);
             writer.Put(stack.Amount);
+            writer.Put(stack.Width);
+            writer.Put(stack.Height);
         }
     }
 
@@ -922,7 +925,14 @@ public sealed class LobbyNetwork : IDisposable
         if (count < 0 || count > PlayerInventorySnapshot.MaximumStacks) throw new InvalidOperationException("Inventory stack count is invalid.");
         var stacks = new List<InventoryStack>(count);
         for (int i = 0; i < count; i++)
-            stacks.Add(new InventoryStack(reader.GetInt(), reader.GetString(InventoryStack.MaximumTechTypeLength), reader.GetInt()));
+        {
+            int slot = reader.GetInt();
+            string techType = reader.GetString(InventoryStack.MaximumTechTypeLength);
+            int amount = reader.GetInt();
+            int width = reader.GetInt();
+            int height = reader.GetInt();
+            stacks.Add(new InventoryStack(slot, techType, amount, width, height));
+        }
         return new PlayerInventorySnapshot(sequence, stacks, capacity);
     }
 
