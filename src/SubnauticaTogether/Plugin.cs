@@ -80,9 +80,9 @@ public sealed class Plugin : BaseUnityPlugin
         if (!_menuApiDumped && _localPlayer == null && Time.unscaledTime >= _nextMenuApiCheck)
         {
             _nextMenuApiCheck = Time.unscaledTime + 2f;
-            if (FindGameType("MainMenuController") != null ||
-                FindGameType("MainMenuPrimaryOption") != null ||
-                FindGameType("MainMenuGroup") != null)
+            // Game types are loaded before the menu scene is instantiated. Do not
+            // consume the one-shot diagnostic until actual menu components exist.
+            if (HasLiveMainMenuInstances())
             {
                 DumpMainMenuApi();
                 _menuApiDumped = true;
@@ -227,6 +227,28 @@ public sealed class Plugin : BaseUnityPlugin
             if (type != null) return type;
         }
         return null;
+    }
+
+    private static bool HasLiveMainMenuInstances()
+    {
+        string[] candidates =
+        {
+            "MainMenuPrimaryOption", "MainMenuGroup",
+            "MainMenuPrimaryOptionsMenu", "MainMenuController"
+        };
+
+        foreach (string typeName in candidates)
+        {
+            Type? type = FindGameType(typeName);
+            if (type == null) continue;
+            try
+            {
+                UnityEngine.Object[] instances = UnityEngine.Object.FindObjectsOfType(type);
+                if (instances != null && instances.Length > 0) return true;
+            }
+            catch { }
+        }
+        return false;
     }
 
     private void DumpMainMenuApi()
