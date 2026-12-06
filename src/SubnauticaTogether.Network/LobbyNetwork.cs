@@ -163,7 +163,8 @@ public sealed class LobbyNetwork : IDisposable
                             ulong networkId = reader.GetULong();
                             ushort actionId = reader.GetUShort();
                             string payload = reader.GetString(ReplicatedEntityState.MaximumPayloadLength);
-                            if (networkId != 0 && payload.Length <= ReplicatedEntityState.MaximumPayloadLength)
+                            if (networkId != 0 && payload.Length <= ReplicatedEntityState.MaximumPayloadLength &&
+                                _authoritativeEntities.ContainsKey(networkId))
                                 EntityInteractionRequested?.Invoke(peer.Id,
                                     new EntityInteractionRequest(networkId, actionId, payload));
                         }
