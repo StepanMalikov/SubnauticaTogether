@@ -5,14 +5,19 @@ using LiteNetLib.Utils;
 namespace SubnauticaTogether.Network;
 
 /// <summary>
-/// First networking milestone: host/client lobby transport.
+/// Platform-independent lobby transport and lightweight player pose relay.
 /// The host counts as player one; at most two remote peers may join.
-/// Game-state replication will be added in later milestones.
 /// </summary>
 public sealed class LobbyNetwork : IDisposable
 {
     private const int DefaultPort = 27015;
     private const int MaximumPlayers = 3;
+
+    private const byte PacketWelcome = 1;
+    private const byte PacketPlayerCount = 2;
+    private const byte PacketClientPose = 3;
+    private const byte PacketHostPose = 4;
+    private const byte PacketPlayerLeft = 5;
 
     private readonly EventBasedNetListener _listener;
     private NetManager? _manager;
@@ -21,6 +26,8 @@ public sealed class LobbyNetwork : IDisposable
     public string RoomCode { get; private set; } = string.Empty;
 
     public event Action<string>? StatusChanged;
+    public event Action<int, float, float, float, float>? RemotePoseReceived;
+    public event Action<int>? RemotePlayerLeft;
 
     public LobbyNetwork()
     {
@@ -49,7 +56,7 @@ public sealed class LobbyNetwork : IDisposable
             if (_isHost)
             {
                 var welcome = new NetDataWriter();
-                welcome.Put("WELCOME");
+                welcome.Put(PacketWelcome);
                 peer.Send(welcome, DeliveryMethod.ReliableOrdered);
                 BroadcastPlayerCount();
             }
@@ -59,17 +66,63 @@ public sealed class LobbyNetwork : IDisposable
         {
             SetStatus($"Player left: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
+            {
+                BroadcastPlayerLeft(peer.Id);
                 BroadcastPlayerCount();
+            }
         };
 
         _listener.NetworkReceiveEvent += (peer, reader, channel, deliveryMethod) =>
         {
-            // AutoRecycle is enabled on NetManager, so LiteNetLib recycles this reader.
-            string message = reader.GetString(256);
-            if (message.StartsWith("COUNT:", StringComparison.Ordinal))
-                SetStatus($"Connected to host. {message.Substring(6)}/3 players.");
-            else if (message == "WELCOME")
-                SetStatus("Connected to host. Waiting for world synchronization.");
+            try
+            {
+                byte packetType = reader.GetByte();
+                switch (packetType)
+                {
+                    case PacketWelcome:
+                        if (!_isHost)
+                            SetStatus("Connected to host. Waiting for player data.");
+                        break;
+
+                    case PacketPlayerCount:
+                        if (!_isHost)
+                            SetStatus($"Connected to host. {reader.GetInt()}/3 players.");
+                        break;
+
+                    case PacketClientPose:
+                        if (_isHost)
+                        {
+                            float x = reader.GetFloat();
+                            float y = reader.GetFloat();
+                            float z = reader.GetFloat();
+                            float yaw = reader.GetFloat();
+                            RemotePoseReceived?.Invoke(peer.Id, x, y, z, yaw);
+                            BroadcastRemotePose(peer.Id, x, y, z, yaw, peer);
+                        }
+                        break;
+
+                    case PacketHostPose:
+                        if (!_isHost)
+                        {
+                            int playerId = reader.GetInt();
+                            float x = reader.GetFloat();
+                            float y = reader.GetFloat();
+                            float z = reader.GetFloat();
+                            float yaw = reader.GetFloat();
+                            RemotePoseReceived?.Invoke(playerId, x, y, z, yaw);
+                        }
+                        break;
+
+                    case PacketPlayerLeft:
+                        if (!_isHost)
+                            RemotePlayerLeft?.Invoke(reader.GetInt());
+                        break;
+                }
+            }
+            catch (Exception exception)
+            {
+                SetStatus($"Ignored malformed network packet: {exception.GetType().Name}");
+            }
         };
     }
 
@@ -95,7 +148,6 @@ public sealed class LobbyNetwork : IDisposable
         _isHost = true;
         RoomCode = Guid.NewGuid().ToString("N").Substring(0, 8);
         SetStatus($"Room created. Code: {RoomCode}. Share your IP; UDP port {DefaultPort}. (1/3)");
-
     }
 
     public void StartClient(string address, string roomCode)
@@ -134,6 +186,70 @@ public sealed class LobbyNetwork : IDisposable
             : $"Connecting to {address}:{DefaultPort}...");
     }
 
+    /// <summary>Send the local player's position to the room at the caller's chosen rate.</summary>
+    public void SendLocalPose(float x, float y, float z, float yaw)
+    {
+        if (_manager == null || _manager.ConnectedPeersCount == 0)
+            return;
+
+        var writer = new NetDataWriter();
+        if (_isHost)
+        {
+            writer.Put(PacketHostPose);
+            writer.Put(-1); // -1 is the host's stable room-local identity.
+            writer.Put(x);
+            writer.Put(y);
+            writer.Put(z);
+            writer.Put(yaw);
+
+            foreach (NetPeer peer in _manager.ConnectedPeerList)
+                peer.Send(writer, DeliveryMethod.Unreliable);
+        }
+        else
+        {
+            writer.Put(PacketClientPose);
+            writer.Put(x);
+            writer.Put(y);
+            writer.Put(z);
+            writer.Put(yaw);
+
+            foreach (NetPeer peer in _manager.ConnectedPeerList)
+                peer.Send(writer, DeliveryMethod.Unreliable);
+        }
+    }
+
+    private void BroadcastRemotePose(int playerId, float x, float y, float z, float yaw, NetPeer source)
+    {
+        if (_manager == null)
+            return;
+
+        var writer = new NetDataWriter();
+        writer.Put(PacketHostPose);
+        writer.Put(playerId);
+        writer.Put(x);
+        writer.Put(y);
+        writer.Put(z);
+        writer.Put(yaw);
+
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+        {
+            if (peer.Id != source.Id)
+                peer.Send(writer, DeliveryMethod.Unreliable);
+        }
+    }
+
+    private void BroadcastPlayerLeft(int playerId)
+    {
+        if (_manager == null)
+            return;
+
+        var writer = new NetDataWriter();
+        writer.Put(PacketPlayerLeft);
+        writer.Put(playerId);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
     private static bool IsHexCode(string value)
     {
         foreach (char character in value)
@@ -165,7 +281,8 @@ public sealed class LobbyNetwork : IDisposable
             return;
 
         var writer = new NetDataWriter();
-        writer.Put($"COUNT:{CurrentPlayerCount}");
+        writer.Put(PacketPlayerCount);
+        writer.Put(CurrentPlayerCount);
         foreach (NetPeer peer in _manager.ConnectedPeerList)
             peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
@@ -173,7 +290,6 @@ public sealed class LobbyNetwork : IDisposable
     private void SetStatus(string message)
     {
         StatusChanged?.Invoke(message);
-
     }
 
     public void Dispose()
