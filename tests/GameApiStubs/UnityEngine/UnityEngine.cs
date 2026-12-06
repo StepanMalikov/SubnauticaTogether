@@ -16,7 +16,8 @@ namespace UnityEngine
         public T GetComponent<T>() where T : Component, new() => new T();
         public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component => Array.Empty<T>();
     }
-    public class MonoBehaviour : Component { }
+    public class Behaviour : Component { public bool enabled { get; set; } = true; }
+    public class MonoBehaviour : Behaviour { }
     public class Transform : Component
     {
         public Vector3 position { get; set; }
@@ -37,11 +38,12 @@ namespace UnityEngine
         public static GameObject CreatePrimitive(PrimitiveType type) => new GameObject();
         public T GetComponent<T>() where T : Component, new() => new T();
     }
-    public class Animator : Component
+    public class Animator : Behaviour
     {
         public void SetFloat(string name, float value) { }
     }
-    public class Collider : Component { public bool enabled { get; set; } }
+    public class Collider : Behaviour { }
+    public class Rigidbody : Component { public bool isKinematic { get; set; } }
     public class Renderer : Component { public Material material { get; } = new Material(); }
     public class Material { public Color color { get; set; } }
     public struct Vector3
