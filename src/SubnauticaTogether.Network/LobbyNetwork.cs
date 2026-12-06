@@ -871,7 +871,9 @@ public sealed class LobbyNetwork : IDisposable
             float y = reader.GetFloat();
             float z = reader.GetFloat();
             float yaw = reader.GetFloat();
-            if (rawKind != (byte)WorldObjectKind.Beacon && rawKind != (byte)WorldObjectKind.Creature)
+            if (rawKind != (byte)WorldObjectKind.Beacon &&
+                rawKind != (byte)WorldObjectKind.Creature &&
+                rawKind != (byte)WorldObjectKind.Item)
                 continue;
             if (float.IsNaN(x) || float.IsInfinity(x) || float.IsNaN(y) || float.IsInfinity(y) ||
                 float.IsNaN(z) || float.IsInfinity(z) || float.IsNaN(yaw) || float.IsInfinity(yaw))
