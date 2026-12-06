@@ -41,6 +41,7 @@ public sealed class Plugin : BaseUnityPlugin
     private readonly Dictionary<int, float> _remotePlayerPositionTimes = new Dictionary<int, float>();
     private readonly Dictionary<ulong, PendingPickup> _pendingLocalPickups = new Dictionary<ulong, PendingPickup>();
     private ulong _nextPickupRequestId;
+    private ulong _nextWorldDropRequestId;
     private static bool _executingApprovedPickup;
     private readonly Dictionary<ulong, int> _mapEntityIds = new Dictionary<ulong, int>();
     private int _nextMapEntityId = int.MinValue;
@@ -110,6 +111,7 @@ public sealed class Plugin : BaseUnityPlugin
         _network.WorldPickupRequested += OnWorldPickupRequested;
         _network.WorldPickupResultReceived += OnWorldPickupResultReceived;
         _network.WorldPickupCommitted += OnWorldPickupCommitted;
+        _network.WorldDropRequested += OnWorldDropRequested;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
         _network.EntityStateReceived += OnReplicatedEntityState;
         _network.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
@@ -443,12 +445,223 @@ public sealed class Plugin : BaseUnityPlugin
             installed += PatchInventoryMethod(equipmentType, "NotifyUnequip",
                 new[] { "String", "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
 
+            Type? pickupableType = FindGameType("Pickupable");
+            if (pickupableType != null)
+                installed += PatchPickupableDrop(pickupableType, patchMethod, harmonyMethodType);
+
             Log.LogInfo("Installed " + installed + " inventory mutation hooks.");
         }
         catch (Exception exception)
         {
             Log.LogWarning("Could not install inventory mutation hooks: " + exception);
         }
+    }
+
+    private int PatchPickupableDrop(Type pickupableType, MethodInfo patchMethod, Type harmonyMethodType)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo? target = pickupableType.GetMethods(flags).FirstOrDefault(method =>
+            method.Name == "Drop" && method.GetParameters().Length == 3);
+        MethodInfo? postfix = typeof(Plugin).GetMethod(nameof(PickupableDropPostfix),
+            BindingFlags.Static | BindingFlags.NonPublic);
+        if (target == null || postfix == null)
+        {
+            Log.LogWarning("Pickupable.Drop(3 parameters) was not found; world drop sync is unavailable.");
+            return 0;
+        }
+
+        try
+        {
+            object? harmonyMethod = Activator.CreateInstance(harmonyMethodType, new object[] { postfix });
+            if (harmonyMethod == null) return 0;
+            patchMethod.Invoke(_harmony, new object?[] { target, null, harmonyMethod, null, null });
+            Log.LogInfo("Hooked Pickupable.Drop for multiplayer world-drop synchronization.");
+            return 1;
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not hook Pickupable.Drop: " + exception.GetBaseException().Message);
+            return 0;
+        }
+    }
+
+    private static void PickupableDropPostfix(object __instance)
+    {
+        try
+        {
+            Component? pickupable = __instance as Component;
+            if (pickupable == null ||
+                !TryReadPickupable(pickupable, out string techName, out int techTypeId, out bool canPickup) ||
+                !canPickup)
+                return;
+            _instance?.HandleNativePickupableDrop(pickupable, techName);
+        }
+        catch (Exception exception)
+        {
+            _instance?.Log.LogWarning("Could not process native item drop: " +
+                exception.GetBaseException().Message);
+        }
+    }
+
+    private void HandleNativePickupableDrop(Component pickupable, string techName)
+    {
+        if (_network == null || pickupable == null || pickupable.transform == null) return;
+        Vector3 position = pickupable.transform.position;
+        float yaw = pickupable.transform.eulerAngles.y;
+
+        if (_network.IsHost)
+        {
+            RegisterHostDroppedPickupable(pickupable, techName);
+            return;
+        }
+
+        if (!_network.IsConnected) return;
+        _network.SendWorldDropRequest(new WorldDropRequest(
+            ++_nextWorldDropRequestId, techName,
+            position.x, position.y, position.z, yaw));
+    }
+
+    private void RegisterHostDroppedPickupable(Component pickupable, string techName)
+    {
+        if (_network == null || !_network.IsHost || pickupable == null ||
+            pickupable.transform == null) return;
+        Vector3 position = pickupable.transform.position;
+        ReplicatedEntityState state = _worldEntityTracker.Observe(
+            pickupable.GetInstanceID(), ReplicatedEntityKind.Item, techName,
+            position.x, position.y, position.z, pickupable.transform.eulerAngles.y);
+        _hostPickupables[state.NetworkId] = pickupable;
+        _replicatedPickupables[state.NetworkId] = pickupable;
+        _network.PublishEntityState(state);
+    }
+
+    private void OnWorldDropRequested(int peerId, WorldDropRequest request)
+    {
+        if (_network == null || !_network.IsHost ||
+            !_remotePlayerPositions.TryGetValue(peerId, out Vector3 playerPosition) ||
+            !_remotePlayerPositionTimes.TryGetValue(peerId, out float poseTime) ||
+            Time.unscaledTime - poseTime > 1f)
+            return;
+
+        float dx = request.X - playerPosition.x;
+        float dy = request.Y - playerPosition.y;
+        float dz = request.Z - playerPosition.z;
+        if (dx * dx + dy * dy + dz * dz > 25f)
+        {
+            Log.LogWarning("Rejected remote item drop outside the player's interaction range.");
+            return;
+        }
+
+        if (!_network.TryConsumePeerInventoryItem(peerId, request.TechType))
+        {
+            Log.LogWarning("Rejected remote item drop: owner inventory did not contain " + request.TechType + ".");
+            return;
+        }
+
+        try
+        {
+            MethodInfo? startCoroutine = GetType().GetMethods(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .FirstOrDefault(method =>
+                {
+                    if (method.Name != "StartCoroutine") return false;
+                    ParameterInfo[] parameters = method.GetParameters();
+                    return parameters.Length == 1 &&
+                        typeof(IEnumerator).IsAssignableFrom(parameters[0].ParameterType);
+                });
+            if (startCoroutine == null)
+                throw new MissingMethodException("MonoBehaviour.StartCoroutine(IEnumerator) was not found.");
+            startCoroutine.Invoke(this, new object[] { SpawnAuthoritativeDroppedPickupable(request) });
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not start authoritative item drop: " +
+                exception.GetBaseException().Message);
+        }
+    }
+
+    private IEnumerator SpawnAuthoritativeDroppedPickupable(WorldDropRequest request)
+    {
+        Type? craftDataType = FindGameType("CraftData");
+        Type? techType = FindGameType("TechType");
+        Type? pickupableType = FindGameType("Pickupable");
+        object? prefabTask = null;
+        try
+        {
+            if (craftDataType == null || techType == null || pickupableType == null)
+                throw new InvalidOperationException("CraftData, TechType or Pickupable type was unavailable.");
+            object techTypeValue = Enum.Parse(techType, request.TechType, true);
+            MethodInfo? loadMethod = craftDataType.GetMethods(
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .FirstOrDefault(method =>
+                {
+                    if (method.Name != "GetPrefabForTechTypeAsync") return false;
+                    ParameterInfo[] parameters = method.GetParameters();
+                    return parameters.Length >= 1 && parameters.Length <= 2 &&
+                        parameters[0].ParameterType == techType &&
+                        (parameters.Length == 1 || parameters[1].ParameterType == typeof(bool));
+                });
+            if (loadMethod == null)
+                throw new MissingMethodException("CraftData.GetPrefabForTechTypeAsync was not found.");
+            ParameterInfo[] loadParameters = loadMethod.GetParameters();
+            prefabTask = loadMethod.Invoke(null, loadParameters.Length == 1
+                ? new object?[] { techTypeValue }
+                : new object?[] { techTypeValue, true });
+            if (prefabTask == null) throw new InvalidOperationException("CraftData returned a null prefab task.");
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not load dropped item prefab " + request.TechType + ": " +
+                exception.GetBaseException().Message);
+            yield break;
+        }
+
+        while (true)
+        {
+            object? completed = GetMember(prefabTask, "IsCompleted") ??
+                GetMember(prefabTask, "isDone") ?? GetMember(prefabTask, "IsDone");
+            if (completed == null || Convert.ToBoolean(completed)) break;
+            yield return null;
+        }
+
+        GameObject? prefab = GetMember(prefabTask, "Result") as GameObject ??
+            GetMember(prefabTask, "result") as GameObject;
+        if (prefab == null)
+        {
+            MethodInfo? getResult = prefabTask.GetType().GetMethod("GetResult",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null, Type.EmptyTypes, null);
+            if (getResult != null)
+                prefab = getResult.Invoke(prefabTask, null) as GameObject;
+        }
+        if (prefab == null)
+        {
+            Log.LogWarning("Dropped item prefab load returned no object for " + request.TechType + ".");
+            yield break;
+        }
+
+        GameObject clone;
+        Component? pickupable;
+        try
+        {
+            clone = UnityEngine.Object.Instantiate(prefab);
+            clone.name = "SubnauticaTogether_Dropped_" + request.RequestId.ToString("X16");
+            clone.transform.position = new Vector3(request.X, request.Y, request.Z);
+            clone.transform.rotation = Quaternion.Euler(0f, request.Yaw, 0f);
+            pickupable = GetComponentByType(clone, pickupableType!);
+            if (pickupable == null)
+            {
+                UnityEngine.Object.Destroy(clone);
+                throw new InvalidOperationException("Dropped prefab has no Pickupable component.");
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not instantiate dropped item " + request.TechType + ": " +
+                exception.GetBaseException().Message);
+            yield break;
+        }
+
+        RegisterHostDroppedPickupable(pickupable, request.TechType);
     }
 
     private int PatchInventoryMethod(Type targetType, string methodName,
