@@ -21,8 +21,8 @@ The following data is private to the owning player and must never be broadcast t
 - The plugin intercepts client `Pickupable.OnHandClick`. The client checks `AllowedToPickUp`, identifies the matching host-tracked item by TechType and position, and sends only its network ID.
 - The host validates that the tracked item still exists, remains pickupable and unattached, matches the recorded TechType, is within 5 metres of the requesting player's fresh network position, and that the owner's latest snapshot has room.
 - Duplicate or stale pickup requests receive an explicit rejection; a second player racing for an already-claimed item cannot receive a second grant.
-- Clients suppress duplicate clicks while a request is pending and clear stalled requests after a 12-second timeout so the item can be retried.
-- On approval, the host removes the world item and broadcasts its despawn; the requesting client invokes the game's original `OnHandClick` locally so the normal Subnautica inventory path grants the item to that player only.
+- Clients suppress duplicate clicks while a request is pending. An approved claim remains locked until the reliable commit acknowledgement or peer disconnect; this avoids releasing a world item after the client may already have added it locally.
+- On approval, the host reserves the world item and the requesting player's reported inventory capacity without despawning it. The client invokes the game's original `OnHandClick` locally and checks the native `attached` state. Only after a successful client acknowledgement does the host remove the world item and broadcast its despawn. A failed native pickup cancels the claim and releases the reservation.
 - Other clients remove their matching world-item replica after receiving the host's despawn. When an item is not loaded in a client's scene, the plugin asynchronously loads the matching TechType prefab through `CraftData.GetPrefabForTechTypeAsync` and creates a local Pickupable replica.
 - The accepted item grant is sent only to the requesting peer. If another player wins a simultaneous pickup, the losing client's pending replica is cleaned up when the rejection/despawn sequence completes.
 
@@ -40,9 +40,9 @@ This is a first working integration layer, not a finished inventory system:
 
 Before describing inventory sync as complete, test with two clients and the host in the target Subnautica build:
 1. Each player starts with a distinct inventory.
-2. One player picks up a world item; only that player's local inventory changes.
+2. One player picks up a world item; only that player's local inventory changes, and the host despawns it only after the native pickup acknowledgement.
 3. All other players see the same world pickup disappear.
-4. Two players racing for the same pickup produce exactly one accepted grant.
+4. Two players racing for the same pickup produce exactly one accepted grant; the second request is rejected while the first claim is reserved.
 5. A rejected pickup leaves every inventory unchanged.
 6. Drop creates one shared world pickup and removes the item only from its owner.
 7. Equipment, quick slots, containers and reconnect persistence are tested separately.
