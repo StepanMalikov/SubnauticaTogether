@@ -33,6 +33,8 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketClientAnimation = 14;
     private const byte PacketHostAnimation = 15;
     private const byte PacketClientInventorySnapshot = 16;
+    private const byte PacketClientAnimationTrigger = 19;
+    private const byte PacketHostAnimationTrigger = 20;
     private const int MaximumReplicatedEntities = 2048;
 
     private readonly EventBasedNetListener _listener;
@@ -68,6 +70,7 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<PlayerInventorySnapshot>? PrivateInventorySnapshotReceived;
     public event Action<int, PlayerInventorySnapshot>? RemotePrivateInventorySnapshotReceived;
     public event Action<int, PlayerAnimationSnapshot>? RemoteAnimationReceived;
+    public event Action<int, PlayerAnimationTriggerEvent>? RemoteAnimationTriggerReceived;
     public event Action<int, WorldPickupRequest>? WorldPickupRequested;
     public event Action<WorldPickupResult>? WorldPickupResultReceived;
 
@@ -350,6 +353,26 @@ public sealed class LobbyNetwork : IDisposable
                             }
                         }
                         break;
+
+                    case PacketClientAnimationTrigger:
+                        if (_isHost)
+                        {
+                            PlayerAnimationTriggerEvent trigger =
+                                new PlayerAnimationTriggerEvent(reader.GetByte(), reader.GetInt());
+                            RemoteAnimationTriggerReceived?.Invoke(peer.Id, trigger);
+                            BroadcastRemoteAnimationTrigger(peer.Id, trigger, peer);
+                        }
+                        break;
+
+                    case PacketHostAnimationTrigger:
+                        if (!_isHost)
+                        {
+                            int playerId = reader.GetInt();
+                            PlayerAnimationTriggerEvent trigger =
+                                new PlayerAnimationTriggerEvent(reader.GetByte(), reader.GetInt());
+                            RemoteAnimationTriggerReceived?.Invoke(playerId, trigger);
+                        }
+                        break;
                 }
             }
             catch (Exception exception)
@@ -600,6 +623,47 @@ public sealed class LobbyNetwork : IDisposable
         _playerInventories[peerId] = snapshot;
         SendPrivateInventorySnapshot(target, snapshot);
     }
+    /// <summary>Send a one-shot local Animator trigger to the host for reliable relay.</summary>
+    public void SendLocalAnimationTrigger(PlayerAnimationTriggerEvent trigger)
+    {
+        if (_isHost || _manager == null || _manager.ConnectedPeersCount == 0 || trigger == null)
+            return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketClientAnimationTrigger);
+        writer.Put(trigger.AnimatorIndex);
+        writer.Put(trigger.NameHash);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    /// <summary>Publish a one-shot trigger from the host to all clients.</summary>
+    public void PublishLocalAnimationTrigger(PlayerAnimationTriggerEvent trigger)
+    {
+        if (!_isHost || _manager == null || trigger == null)
+            return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketHostAnimationTrigger);
+        writer.Put(-1);
+        writer.Put(trigger.AnimatorIndex);
+        writer.Put(trigger.NameHash);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
+    private void BroadcastRemoteAnimationTrigger(int playerId,
+        PlayerAnimationTriggerEvent trigger, NetPeer source)
+    {
+        if (_manager == null) return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketHostAnimationTrigger);
+        writer.Put(playerId);
+        writer.Put(trigger.AnimatorIndex);
+        writer.Put(trigger.NameHash);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            if (peer.Id != source.Id)
+                peer.Send(writer, DeliveryMethod.ReliableOrdered);
+    }
+
     /// <summary>
     /// Clients publish their local Animator parameters to the host. The host relays
     /// the snapshot to other players; it never asks clients to execute remote game code.
