@@ -32,6 +32,7 @@ public sealed class LobbyNetwork : IDisposable
     private bool _isHost;
 
     public string RoomCode { get; private set; } = string.Empty;
+    public bool IsHost => _isHost;
     public event Action<string>? StatusChanged;
     public event Action<int, float, float, float, float>? RemotePoseReceived;
     public event Action<int>? RemotePlayerLeft;
