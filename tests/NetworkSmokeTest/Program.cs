@@ -36,10 +36,29 @@ if (!duplicateAnimationParameterRejected)
     Console.Error.WriteLine("Player animation snapshot accepted duplicate Animator parameter hashes.");
     return 21;
 }
-if (inventory.Sequence != 7 || inventory.Stacks.Count != 2 || inventory.Stacks[0].TechType != "Titanium" || inventory.Stacks[1].Slot != 4)
+if (inventory.Sequence != 7 || inventory.Capacity != PlayerInventorySnapshot.MaximumSlots ||
+    inventory.Stacks.Count != 2 || inventory.Stacks[0].TechType != "Titanium" || inventory.Stacks[1].Slot != 4)
 {
     Console.Error.WriteLine("Private inventory snapshot did not preserve player-local slots and stacks.");
     return 15;
+}
+var constrainedInventory = new PlayerInventorySnapshot(9, new[]
+{
+    new InventoryStack(0, "Titanium", 1),
+    new InventoryStack(1, "Copper", 1)
+}, 2);
+if (constrainedInventory.Capacity != 2 || constrainedInventory.Stacks.Count != 2)
+{
+    Console.Error.WriteLine("Inventory capacity was not preserved.");
+    return 24;
+}
+bool invalidCapacityRejected = false;
+try { _ = new PlayerInventorySnapshot(10, new[] { new InventoryStack(0, "Titanium", 1) }, 0); }
+catch (ArgumentOutOfRangeException) { invalidCapacityRejected = true; }
+if (!invalidCapacityRejected)
+{
+    Console.Error.WriteLine("Inventory snapshot accepted zero capacity.");
+    return 25;
 }
 bool duplicateSlotRejected = false;
 try { _ = new PlayerInventorySnapshot(8, new[] { new InventoryStack(2, "Titanium", 1), new InventoryStack(2, "Copper", 1) }); }
@@ -114,6 +133,8 @@ bool secondClientObservedHostLoss = false;
 bool clientReceivedPrivateInventory = false;
 bool secondClientReceivedPrivateInventory = false;
 bool hostStoredClientPrivateInventory = false;
+bool hostStoredFullClientInventory = false;
+int clientPeerId = -1;
 bool hostReceivedClientAnimation = false;
 bool clientReceivedHostAnimation = false;
 bool secondClientReceivedClientAnimation = false;
@@ -124,10 +145,14 @@ bool inventoryActionSent = false;
 host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
 host.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
 {
-    if (peerId >= 0 && snapshot.Sequence == 12 &&
+    if (peerId < 0) return;
+    clientPeerId = peerId;
+    if (snapshot.Sequence == 12 && snapshot.Capacity == PlayerInventorySnapshot.MaximumSlots &&
         snapshot.Stacks.Count == 2 && snapshot.Stacks[0].TechType == "Titanium" &&
         snapshot.Stacks[1].TechType == "Copper")
         hostStoredClientPrivateInventory = true;
+    if (snapshot.Sequence == 13 && snapshot.Capacity == 2 && snapshot.Stacks.Count == 2)
+        hostStoredFullClientInventory = true;
 };
 host.RemoteAnimationReceived += (id, snapshot) =>
 {
@@ -480,6 +505,31 @@ if (!hostStoredClientPrivateInventory)
 {
     Console.Error.WriteLine("Host did not receive and store the client's owner-only inventory snapshot.");
     return 23;
+}
+
+if (clientPeerId < 0 || !host.CanPeerReceivePickup(clientPeerId))
+{
+    Console.Error.WriteLine("Host incorrectly rejected a client with free main inventory capacity.");
+    return 26;
+}
+
+client.SendLocalPrivateInventorySnapshot(new PlayerInventorySnapshot(13, new[]
+{
+    new InventoryStack(0, "Titanium", 1),
+    new InventoryStack(1, "Copper", 1)
+}, 2));
+var fullInventoryTimer = Stopwatch.StartNew();
+while (fullInventoryTimer.Elapsed < TimeSpan.FromSeconds(2) && !hostStoredFullClientInventory)
+{
+    host.PollEvents();
+    client.PollEvents();
+    secondClient.PollEvents();
+    Thread.Sleep(5);
+}
+if (!hostStoredFullClientInventory || host.CanPeerReceivePickup(clientPeerId))
+{
+    Console.Error.WriteLine("Host did not reject pickup for a client with a full main inventory grid.");
+    return 27;
 }
 
 if (!hostReceivedClientAnimation || !clientReceivedHostAnimation || !secondClientReceivedClientAnimation)
