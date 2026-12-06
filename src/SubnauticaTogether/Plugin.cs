@@ -956,7 +956,9 @@ public sealed class Plugin : BaseUnityPlugin
         Type? inputType = FindGameType("UnityEngine.Input");
         Type? rectUtilityType = FindGameType("UnityEngine.RectTransformUtility");
         Type? rectTransformType = FindGameType("UnityEngine.RectTransform");
-        if (inputType == null || rectUtilityType == null || rectTransformType == null) return;
+        Type? vector2Type = FindGameType("UnityEngine.Vector2");
+        if (inputType == null || rectUtilityType == null ||
+            rectTransformType == null || vector2Type == null) return;
 
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         MethodInfo? getMouseButtonDown = inputType.GetMethod("GetMouseButtonDown",
@@ -974,13 +976,24 @@ public sealed class Plugin : BaseUnityPlugin
         catch { return; }
         if (pointerPosition == null) return;
 
+        object? pointer2D;
+        try
+        {
+            float pointerX = Convert.ToSingle(GetMember(pointerPosition, "x"));
+            float pointerY = Convert.ToSingle(GetMember(pointerPosition, "y"));
+            ConstructorInfo? vectorConstructor = vector2Type.GetConstructor(new[] { typeof(float), typeof(float) });
+            pointer2D = vectorConstructor?.Invoke(new object[] { pointerX, pointerY });
+        }
+        catch { return; }
+        if (pointer2D == null) return;
+
         MethodInfo? containsPoint = rectUtilityType.GetMethods(flags).FirstOrDefault(method =>
         {
             if (method.Name != "RectangleContainsScreenPoint") return false;
             ParameterInfo[] parameters = method.GetParameters();
             return parameters.Length == 3 &&
                 parameters[0].ParameterType == rectTransformType &&
-                parameters[1].ParameterType.IsInstanceOfType(pointerPosition);
+                parameters[1].ParameterType == vector2Type;
         });
         if (containsPoint == null) return;
 
@@ -1005,7 +1018,7 @@ public sealed class Plugin : BaseUnityPlugin
             try
             {
                 bool hit = Convert.ToBoolean(containsPoint.Invoke(null,
-                    new[] { rect, pointerPosition, canvasCamera }));
+                    new[] { rect, pointer2D, canvasCamera }));
                 if (!hit) continue;
                 pair.Value.Invoke();
                 RefreshNativeMenuStatus();
