@@ -46,7 +46,12 @@ internal sealed class LobbyNetwork : IDisposable
         {
             SetStatus($"Connected: {peer.EndPoint} ({CurrentPlayerCount}/3)");
             if (_isHost)
+            {
+                var welcome = new NetDataWriter();
+                welcome.Put("WELCOME");
+                peer.Send(welcome, DeliveryMethod.ReliableOrdered);
                 BroadcastPlayerCount();
+            }
         };
 
         _listener.PeerDisconnectedEvent += (peer, info) =>
@@ -58,18 +63,12 @@ internal sealed class LobbyNetwork : IDisposable
 
         _listener.NetworkReceiveEvent += (peer, reader, channel, deliveryMethod) =>
         {
-            try
-            {
-                string message = reader.GetString();
-                if (message.StartsWith("COUNT:", StringComparison.Ordinal))
-                    SetStatus($"Connected to host. {message.Substring(6)}/3 players.");
-                else if (message == "WELCOME")
-                    SetStatus("Connected to host. Waiting for world synchronization.");
-            }
-            finally
-            {
-                reader.Recycle();
-            }
+            // AutoRecycle is enabled on NetManager, so LiteNetLib recycles this reader.
+            string message = reader.GetString();
+            if (message.StartsWith("COUNT:", StringComparison.Ordinal))
+                SetStatus($"Connected to host. {message.Substring(6)}/3 players.");
+            else if (message == "WELCOME")
+                SetStatus("Connected to host. Waiting for world synchronization.");
         };
     }
 
