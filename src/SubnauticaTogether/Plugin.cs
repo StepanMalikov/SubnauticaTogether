@@ -880,6 +880,15 @@ public sealed class Plugin : BaseUnityPlugin
             Log.LogWarning("Cannot bind " + buttonObject.name + ": no Button component on click target.");
             return;
         }
+        // Make the actual Unity Button a valid pointer target. Some of the
+        // game's menu templates have a disabled target Graphic even when the
+        // button itself is visible and interactable.
+        SetMember(button, "interactable", true);
+        object? targetGraphic = GetMember(button, "targetGraphic");
+        if (targetGraphic != null)
+            SetMember(targetGraphic, "raycastTarget", true);
+        SetMember(button, "enabled", true);
+
         object? clickEvent = GetMember(button, "onClick");
         if (clickEvent == null)
         {
@@ -909,7 +918,10 @@ public sealed class Plugin : BaseUnityPlugin
             if (addListener == null || delegateType == null) return;
             Delegate listener = Delegate.CreateDelegate(delegateType, callback.Target, callback.Method);
             addListener.Invoke(clickEvent, new object[] { listener });
-            Log.LogInfo("Bound click listener to " + buttonObject.name + ".");
+            Log.LogInfo("Bound click listener to " + buttonObject.name +
+                "; interactable=" + Convert.ToString(GetMember(button, "interactable")) +
+                "; targetGraphic=" + (targetGraphic as Component)?.gameObject.name +
+                "; raycastTarget=" + Convert.ToString(targetGraphic == null ? null : GetMember(targetGraphic, "raycastTarget")) + ".");
         }
         catch (Exception exception)
         {
