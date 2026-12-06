@@ -402,8 +402,8 @@ public sealed class Plugin : BaseUnityPlugin
         _nativeHostPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTHostBack",
             "НАЗАД", OpenNativeNetworkPage, true));
 
-        _nativeIpInput = CreateNativeInput(template, buttonsRoot, "InputSTHostAddress", "");
-        _nativeRoomInput = CreateNativeInput(template, buttonsRoot, "InputSTRoomCode", "");
+        _nativeIpInput = CreateNativeInput(template, buttonsRoot, "InputSTHostAddress", "", "IP компьютера хоста");
+        _nativeRoomInput = CreateNativeInput(template, buttonsRoot, "InputSTRoomCode", "", "Код комнаты");
         GameObject ipInputObject = (_nativeIpInput as Component)?.gameObject
             ?? FindLastCreatedInput(buttonsRoot, "InputSTHostAddress");
         GameObject roomInputObject = (_nativeRoomInput as Component)?.gameObject
@@ -448,7 +448,7 @@ public sealed class Plugin : BaseUnityPlugin
         return clone;
     }
 
-    private object? CreateNativeInput(GameObject template, Transform parent, string name, string initialText)
+    private object? CreateNativeInput(GameObject template, Transform parent, string name, string initialText, string placeholderLabel)
     {
         Type? inputType = FindGameType("TMPro.TMP_InputField");
         if (inputType == null)
@@ -496,6 +496,25 @@ public sealed class Plugin : BaseUnityPlugin
             }
             SetMember(input, "textComponent", textComponent);
             SetMember(textComponent, "text", initialText);
+
+            // Reuse the game's own TMP label as a real input placeholder, so the
+            // fields remain visually consistent with the native menu buttons.
+            GameObject placeholderObject = UnityEngine.Object.Instantiate(textComponent.gameObject);
+            placeholderObject.name = name + "Placeholder";
+            SetParent(placeholderObject.transform, clone.transform);
+            Component? placeholder = GetComponentByType(placeholderObject, textComponent.GetType());
+            if (placeholder != null)
+            {
+                SetMember(placeholder, "text", placeholderLabel);
+                SetMember(placeholder, "color", new Color(0.68f, 0.72f, 0.76f, 0.8f));
+                SetMember(input, "placeholder", placeholder);
+                if (translationType != null)
+                {
+                    Component? placeholderTranslation = GetComponentByType(placeholderObject, translationType);
+                    if (placeholderTranslation != null) Destroy(placeholderTranslation);
+                }
+            }
+
             try
             {
                 PropertyInfo? alignment = textComponent.GetType().GetProperty("alignment");
