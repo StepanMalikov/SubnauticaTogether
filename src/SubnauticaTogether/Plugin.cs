@@ -54,6 +54,7 @@ public sealed class Plugin : BaseUnityPlugin
         _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
         _network.RemotePlayerMotionReceived += OnRemotePoseMotion;
         _network.RemotePlayerLeft += RemoveRemotePlayer;
+        _network.ConnectionLost += OnConnectionLost;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
         RefreshHostAddresses();
         Log.LogInfo($"{PluginName} {PluginVersion} loaded. Unity {Application.unityVersion}; game {Application.version}.");
@@ -299,7 +300,33 @@ public sealed class Plugin : BaseUnityPlugin
         foreach (Collider collider in colliders)
             if (collider != null) collider.enabled = false;
 
+        Rigidbody[] rigidbodies = clone.GetComponentsInChildren<Rigidbody>(true);
+        foreach (Rigidbody rigidbody in rigidbodies)
+            if (rigidbody != null) rigidbody.isKinematic = true;
+
+        // The cloned body may contain game-specific scripts that still reference
+        // Player.main. Disable those scripts so they cannot drive the remote copy
+        // from the local player's state. Keep Unity Animator active for visuals.
+        MonoBehaviour[] behaviours = clone.GetComponentsInChildren<MonoBehaviour>(true);
+        foreach (MonoBehaviour behaviour in behaviours)
+            if (behaviour != null && !(behaviour is Animator)) behaviour.enabled = false;
+
         return clone;
+    }
+
+    private void OnConnectionLost()
+    {
+        ClearRemotePlayers();
+        ResetLocalPoseSampling();
+        _roomCode = string.Empty;
+        _status = "Соединение с хостом потеряно";
+    }
+
+    private void ResetLocalPoseSampling()
+    {
+        _hasLocalPoseSample = false;
+        _lastLocalPosePosition = new Vector3(0f, 0f, 0f);
+        _lastLocalPoseTime = 0f;
     }
 
     private void RemoveRemotePlayer(int playerId)
@@ -436,6 +463,7 @@ public sealed class Plugin : BaseUnityPlugin
             if (GUILayout.Button("ЗАПУСТИТЬ СЕРВЕР", GUILayout.Height(40f)))
             {
                 ClearRemotePlayers();
+                ResetLocalPoseSampling();
                 if (_hostAddresses.Count == 0) RefreshHostAddresses();
                 if (_hostAddresses.Count == 0) _status = "Не найден активный IPv4-адрес.";
                 else
@@ -464,7 +492,7 @@ public sealed class Plugin : BaseUnityPlugin
             GUILayout.Label("Код комнаты:");
             _roomCode = GUILayout.TextField(_roomCode);
             if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ", GUILayout.Height(40f)))
-            { ClearRemotePlayers(); _network?.StartClient(_friendAddress.Trim(), _roomCode.Trim()); }
+            { ClearRemotePlayers(); ResetLocalPoseSampling(); _network?.StartClient(_friendAddress.Trim(), _roomCode.Trim()); }
         }
 
         GUILayout.Space(10f);
@@ -473,7 +501,7 @@ public sealed class Plugin : BaseUnityPlugin
             _status.StartsWith("Connected", StringComparison.Ordinal)))
         {
             if (GUILayout.Button("ОТКЛЮЧИТЬСЯ"))
-            { _network.Stop(); ClearRemotePlayers(); _roomCode = ""; }
+            { _network.Stop(); ClearRemotePlayers(); ResetLocalPoseSampling(); _roomCode = ""; }
         }
         GUILayout.BeginHorizontal();
         if (_menuPage != 0 && GUILayout.Button("НАЗАД", GUILayout.Height(30f))) { _menuPage = 0; _addressListOpen = false; }
