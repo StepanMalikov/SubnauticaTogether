@@ -144,7 +144,8 @@ internal sealed class LobbyNetwork : IDisposable
 
         var writer = new NetDataWriter();
         writer.Put($"COUNT:{CurrentPlayerCount}");
-        _manager.SendToAll(writer, DeliveryMethod.ReliableOrdered);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
 
     private void SetStatus(string message)
