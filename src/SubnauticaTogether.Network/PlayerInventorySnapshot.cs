@@ -8,12 +8,18 @@ public sealed class InventoryStack
     public int Slot { get; }
     public string TechType { get; }
     public int Amount { get; }
-    public InventoryStack(int slot, string techType, int amount)
+    public int Width { get; }
+    public int Height { get; }
+    public int Area => Width * Height;
+
+    public InventoryStack(int slot, string techType, int amount, int width = 1, int height = 1)
     {
         if (slot < 0 || slot >= PlayerInventorySnapshot.MaximumSlots) throw new ArgumentOutOfRangeException(nameof(slot));
         if (string.IsNullOrWhiteSpace(techType) || techType.Length > MaximumTechTypeLength) throw new ArgumentException("TechType must be a non-empty bounded identifier.", nameof(techType));
         if (amount < 1 || amount > MaximumAmount) throw new ArgumentOutOfRangeException(nameof(amount));
-        Slot = slot; TechType = techType; Amount = amount;
+        if (width < 1 || width > 8) throw new ArgumentOutOfRangeException(nameof(width));
+        if (height < 1 || height > 8) throw new ArgumentOutOfRangeException(nameof(height));
+        Slot = slot; TechType = techType; Amount = amount; Width = width; Height = height;
     }
 }
 public sealed class PlayerInventorySnapshot
