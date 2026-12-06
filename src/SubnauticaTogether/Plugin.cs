@@ -2125,6 +2125,10 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (state.Kind == ReplicatedEntityKind.Item)
         {
+            // Keep a visible locator while the native TechType prefab is loading,
+            // or if this game build cannot resolve the prefab API.
+            UpsertWorldMarker(markerKey, WorldObjectKind.Item,
+                new Vector3(state.X, state.Y, state.Z), state.Yaw);
             UpsertPickupableReplica(state);
             RebuildLatestWorldSnapshot();
             return;
@@ -2161,6 +2165,7 @@ public sealed class Plugin : BaseUnityPlugin
             _replicatedPickupables[state.NetworkId] = localPickupable;
             localPickupable.transform.position = new Vector3(state.X, state.Y, state.Z);
             localPickupable.transform.rotation = Quaternion.Euler(0f, state.Yaw, 0f);
+            RemoveWorldMarker("entity:" + state.NetworkId.ToString("X16"));
             return;
         }
 
@@ -2263,6 +2268,9 @@ public sealed class Plugin : BaseUnityPlugin
             _pendingPickupableReplicaSpawns.Remove(networkId);
             Log.LogWarning("Could not request item prefab " + techTypeName + ": " +
                 exception.GetBaseException().Message);
+            if (_replicatedWorldEntities.TryGetValue(networkId, out ReplicatedEntityState? fallbackState))
+                UpsertWorldMarker("entity:" + networkId.ToString("X16"), WorldObjectKind.Item,
+                    new Vector3(fallbackState.X, fallbackState.Y, fallbackState.Z), fallbackState.Yaw);
             yield break;
         }
 
@@ -2312,6 +2320,9 @@ public sealed class Plugin : BaseUnityPlugin
             _pendingPickupableReplicaSpawns.Remove(networkId);
             Log.LogWarning("Could not complete item prefab load " + techTypeName + ": " +
                 exception.GetBaseException().Message);
+            if (_replicatedWorldEntities.TryGetValue(networkId, out ReplicatedEntityState? fallbackState))
+                UpsertWorldMarker("entity:" + networkId.ToString("X16"), WorldObjectKind.Item,
+                    new Vector3(fallbackState.X, fallbackState.Y, fallbackState.Z), fallbackState.Yaw);
             yield break;
         }
 
@@ -2338,14 +2349,25 @@ public sealed class Plugin : BaseUnityPlugin
             }
             _replicatedPickupables[networkId] = pickupable;
             _spawnedPickupableReplicas.Add(networkId);
+            RemoveWorldMarker("entity:" + networkId.ToString("X16"));
         }
         catch (Exception exception)
         {
             Log.LogWarning("Could not instantiate item replica " + techTypeName + ": " +
                 exception.GetBaseException().Message);
+            if (_replicatedWorldEntities.TryGetValue(networkId, out ReplicatedEntityState? fallbackState))
+                UpsertWorldMarker("entity:" + networkId.ToString("X16"), WorldObjectKind.Item,
+                    new Vector3(fallbackState.X, fallbackState.Y, fallbackState.Z), fallbackState.Yaw);
         }
 
         _pendingPickupableReplicaSpawns.Remove(networkId);
+    }
+
+    private void RemoveWorldMarker(string key)
+    {
+        if (!_remoteWorldMarkers.TryGetValue(key, out RemoteWorldMarker? marker)) return;
+        if (marker.Transform != null) Destroy(marker.Transform.gameObject);
+        _remoteWorldMarkers.Remove(key);
     }
 
     private void UpsertWorldMarker(string key, WorldObjectKind kind, Vector3 position, float yaw)
