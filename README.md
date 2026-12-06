@@ -8,7 +8,9 @@ The current prototype includes:
 - BepInEx plugin with main-menu multiplayer entry and lobby panel.
 - Direct IP/UDP lobby with an 8-character room code and a three-player limit.
 - Automatic IPv4 adapter detection, including Radmin VPN.
-- Player position/yaw relay at 10 updates per second.
+- Player position/yaw and estimated velocity relay at 10 updates per second.
+- Remote avatar creation attempts to clone the game's own `body` hierarchy instead of spawning a capsule; clone discovery and appearance still require in-game verification.
+- Remote avatar Animator receives locomotion speed and axis parameters derived from replicated velocity.
 - Beacon and creature sightings reported by each player, merged and redistributed by the host.
 - Host-relayed creature position sightings, sampled near each player and shared with the room.
 - A simple shared local radar/map window showing the local player, beacon markers, and creature sightings.
@@ -18,7 +20,7 @@ The current prototype includes:
 - Late-join replay of tracked entity states.
 - Network smoke tests covering entity spawn-state delivery and interaction requests.
 
-**Important limitations:** this is still not a full shared Subnautica world. The new entity protocol is transport infrastructure; no game-side adapters yet create the original player models, drive their Animator, replicate real creature AI, or synchronize inventory, construction, vehicles, story, time or saves. The current visible player and creature representations remain debug capsules/markers. The host can publish entity states and clients can request interactions, but the game plugin does not yet translate real Subnautica actions into those messages. The plugin still needs in-game testing against the target Subnautica build. CI compiles against compile-only API stubs and runs a local network smoke test; it is not proof of runtime compatibility.
+**Important limitations:** this is still not a full shared Subnautica world. The new entity protocol is transport infrastructure; the player adapter currently attempts to clone the original body and drives basic locomotion Animator floats from replicated velocity, but does not yet synchronize swim/underwater state, aiming, tools, damage or equipment; it also remains unverified in-game. No adapter yet replicates real creature AI, or synchronize inventory, construction, vehicles, story, time or saves. Creature representations remain debug markers; the remote player visual is now an attempted clone of the original body rather than a capsule, pending runtime verification. The host can publish entity states and clients can request interactions, but the game plugin does not yet translate real Subnautica actions into those messages. The plugin still needs in-game testing against the target Subnautica build. CI compiles against compile-only API stubs and runs a local network smoke test; it is not proof of runtime compatibility.
 
 ## Windows installer
 
