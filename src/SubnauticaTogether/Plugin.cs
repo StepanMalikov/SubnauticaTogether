@@ -46,6 +46,8 @@ public sealed class Plugin : BaseUnityPlugin
     private Transform? _localPlayer;
     private float _nextPlayerLookup;
     private float _nextPoseSend;
+    private float _nextAnimationSend;
+    private uint _animationSequence;
     private float _nextWorldSync;
     private float _nextMapMarkerSend;
     private Vector3 _lastLocalPosePosition;
@@ -84,6 +86,7 @@ public sealed class Plugin : BaseUnityPlugin
         _network = new LobbyNetwork();
         _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
         _network.RemotePlayerMotionReceived += OnRemotePoseMotion;
+        _network.RemoteAnimationReceived += OnRemoteAnimationReceived;
         _network.RemotePlayerLeft += RemoveRemotePlayer;
         _network.ConnectionLost += OnConnectionLost;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
@@ -150,6 +153,19 @@ public sealed class Plugin : BaseUnityPlugin
             _lastLocalPoseTime = sampleTime;
             _hasLocalPoseSample = true;
             _nextPoseSend = sampleTime + 0.1f;
+        }
+
+        // Mirror the real player's Animator parameters, rather than trying to
+        // guess swimming/tool/vehicle states from position alone.
+        if (_network != null && _localPlayer != null && Time.unscaledTime >= _nextAnimationSend)
+        {
+            PlayerAnimationSnapshot? animation = CaptureLocalAnimationSnapshot();
+            if (animation != null)
+            {
+                if (_network.IsHost) _network.PublishLocalAnimationState(animation);
+                else _network.SendLocalAnimationState(animation);
+            }
+            _nextAnimationSend = Time.unscaledTime + 0.1f;
         }
 
         if (_network != null && _localPlayer != null && Time.unscaledTime >= _nextMapMarkerSend)
@@ -1358,6 +1374,79 @@ public sealed class Plugin : BaseUnityPlugin
         avatar.SetMotion(velocityX, velocityY, velocityZ, yaw);
     }
 
+    private void OnRemoteAnimationReceived(int playerId, PlayerAnimationSnapshot snapshot)
+    {
+        if (_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
+            avatar.ApplyAnimation(snapshot);
+    }
+
+    private PlayerAnimationSnapshot? CaptureLocalAnimationSnapshot()
+    {
+        if (_localPlayer == null) return null;
+        Transform? bodyTransform = _localPlayer.Find("body");
+        if (bodyTransform == null)
+        {
+            foreach (Transform child in _localPlayer.GetComponentsInChildren<Transform>(true))
+            {
+                if (child != _localPlayer &&
+                    string.Equals(child.name, "body", StringComparison.OrdinalIgnoreCase))
+                {
+                    bodyTransform = child;
+                    break;
+                }
+            }
+        }
+        if (bodyTransform == null) return null;
+
+        Animator[] animators = bodyTransform.GetComponentsInChildren<Animator>(true);
+        if (animators.Length == 0) return null;
+
+        var parameters = new List<PlayerAnimationParameter>(PlayerAnimationSnapshot.MaximumParameters);
+        int animatorCount = Math.Min(animators.Length, PlayerAnimationSnapshot.MaximumAnimators);
+        for (int animatorIndex = 0; animatorIndex < animatorCount; animatorIndex++)
+        {
+            Animator animator = animators[animatorIndex];
+            if (animator == null || !animator.enabled) continue;
+            AnimatorControllerParameter[] animatorParameters;
+            try { animatorParameters = animator.parameters; }
+            catch { continue; }
+            if (animatorParameters == null) continue;
+
+            foreach (AnimatorControllerParameter parameter in animatorParameters)
+            {
+                if (parameters.Count >= PlayerAnimationSnapshot.MaximumParameters) break;
+                if (parameter == null) continue;
+                try
+                {
+                    switch (parameter.type)
+                    {
+                        case AnimatorControllerParameterType.Float:
+                            parameters.Add(new PlayerAnimationParameter((byte)animatorIndex,
+                                parameter.nameHash, PlayerAnimationParameterKind.Float,
+                                animator.GetFloat(parameter.nameHash), 0, false));
+                            break;
+                        case AnimatorControllerParameterType.Int:
+                            parameters.Add(new PlayerAnimationParameter((byte)animatorIndex,
+                                parameter.nameHash, PlayerAnimationParameterKind.Integer,
+                                0f, animator.GetInteger(parameter.nameHash), false));
+                            break;
+                        case AnimatorControllerParameterType.Bool:
+                            parameters.Add(new PlayerAnimationParameter((byte)animatorIndex,
+                                parameter.nameHash, PlayerAnimationParameterKind.Boolean,
+                                0f, 0, animator.GetBool(parameter.nameHash)));
+                            break;
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Log.LogDebug("Skipped Animator parameter " + parameter.name + ": " + exception.Message);
+                }
+            }
+        }
+
+        return new PlayerAnimationSnapshot(++_animationSequence, parameters);
+    }
+
 
     /// <summary>
     /// Clones only the game's body child, never the full Player root (which owns
@@ -1657,6 +1746,27 @@ public sealed class Plugin : BaseUnityPlugin
                 animator.SetFloat("move_speed_x", localX);
                 animator.SetFloat("move_speed_y", velocityY);
                 animator.SetFloat("move_speed_z", localZ);
+            }
+        }
+        public void ApplyAnimation(PlayerAnimationSnapshot snapshot)
+        {
+            foreach (PlayerAnimationParameter parameter in snapshot.Parameters)
+            {
+                if (parameter.AnimatorIndex >= _animators.Length) continue;
+                Animator animator = _animators[parameter.AnimatorIndex];
+                if (animator == null || !animator.enabled) continue;
+                switch (parameter.Kind)
+                {
+                    case PlayerAnimationParameterKind.Float:
+                        animator.SetFloat(parameter.NameHash, parameter.FloatValue);
+                        break;
+                    case PlayerAnimationParameterKind.Integer:
+                        animator.SetInteger(parameter.NameHash, parameter.IntegerValue);
+                        break;
+                    case PlayerAnimationParameterKind.Boolean:
+                        animator.SetBool(parameter.NameHash, parameter.BooleanValue);
+                        break;
+                }
             }
         }
         public void Smooth(float deltaTime)
