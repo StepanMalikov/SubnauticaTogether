@@ -25,6 +25,8 @@ public sealed class Plugin : BaseUnityPlugin
     private LobbyNetwork? _network;
     private ConfigEntry<KeyboardShortcut> _toggleWindowKey = null!;
     private readonly Dictionary<int, RemoteAvatar> _remotePlayers = new Dictionary<int, RemoteAvatar>();
+    private readonly Dictionary<int, PlayerAnimationSnapshot> _pendingRemoteAnimations = new Dictionary<int, PlayerAnimationSnapshot>();
+    private readonly Dictionary<int, List<PlayerAnimationTriggerEvent>> _pendingRemoteTriggers = new Dictionary<int, List<PlayerAnimationTriggerEvent>>();
     private readonly Dictionary<string, RemoteWorldMarker> _remoteWorldMarkers = new Dictionary<string, RemoteWorldMarker>();
     private readonly List<HostAddressOption> _hostAddresses = new List<HostAddressOption>();
     private readonly List<WorldObjectSnapshot> _latestWorldSnapshot = new List<WorldObjectSnapshot>();
@@ -1089,6 +1091,8 @@ public sealed class Plugin : BaseUnityPlugin
     {
         _remotePlayerPositions.Remove(playerId);
         _remotePlayerPositionTimes.Remove(playerId);
+        _pendingRemoteAnimations.Remove(playerId);
+        _pendingRemoteTriggers.Remove(playerId);
         RemoveRemotePlayer(playerId);
     }
 
@@ -2473,6 +2477,18 @@ public sealed class Plugin : BaseUnityPlugin
             }
             avatar = new RemoteAvatar(body.transform, body.GetComponentsInChildren<Animator>(true));
             _remotePlayers[playerId] = avatar;
+
+            if (_pendingRemoteAnimations.TryGetValue(playerId, out PlayerAnimationSnapshot? pendingSnapshot))
+            {
+                avatar.ApplyAnimation(pendingSnapshot);
+                _pendingRemoteAnimations.Remove(playerId);
+            }
+            if (_pendingRemoteTriggers.TryGetValue(playerId, out List<PlayerAnimationTriggerEvent>? pendingTriggers))
+            {
+                foreach (PlayerAnimationTriggerEvent pendingTrigger in pendingTriggers)
+                    avatar.ApplyTrigger(pendingTrigger);
+                _pendingRemoteTriggers.Remove(playerId);
+            }
         }
         avatar.SetTarget(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f));
         avatar.SetMotion(velocityX, velocityY, velocityZ, yaw);
@@ -2482,12 +2498,27 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
             avatar.ApplyAnimation(snapshot);
+        else
+            _pendingRemoteAnimations[playerId] = snapshot;
     }
 
     private void OnRemoteAnimationTriggerReceived(int playerId, PlayerAnimationTriggerEvent trigger)
     {
         if (_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
+        {
             avatar.ApplyTrigger(trigger);
+            return;
+        }
+
+        if (!_pendingRemoteTriggers.TryGetValue(playerId, out List<PlayerAnimationTriggerEvent>? pending))
+        {
+            pending = new List<PlayerAnimationTriggerEvent>(4);
+            _pendingRemoteTriggers[playerId] = pending;
+        }
+        // Triggers are one-shot events; retain only a small bounded burst until
+        // the first pose creates the remote avatar.
+        if (pending.Count == 16) pending.RemoveAt(0);
+        pending.Add(trigger);
     }
 
     private PlayerAnimationSnapshot? CaptureLocalAnimationSnapshot()
@@ -2654,6 +2685,8 @@ public sealed class Plugin : BaseUnityPlugin
         _remotePlayers.Clear();
         _remotePlayerPositions.Clear();
         _remotePlayerPositionTimes.Clear();
+        _pendingRemoteAnimations.Clear();
+        _pendingRemoteTriggers.Clear();
         _hostPickupables.Clear();
         _pendingLocalPickups.Clear();
         ClearWorldMarkers();
