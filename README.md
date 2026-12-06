@@ -4,11 +4,11 @@ An independent multiplayer mod prototype for the original Subnautica. The target
 
 This project is being developed from scratch and does not use Nitrox source code. Its networking layer does not depend on Steamworks or Epic Online Services, with a goal of supporting Steam, Epic Games, and standalone installations. Compatibility with every game build has not yet been verified; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
-## Current status: 0.1.3 - remote player presence prototype
+## Current status: 0.1.5 - UI hotkey reliability update
 
 The first milestone adds:
 - A BepInEx plugin entry point.
-- A small in-game lobby panel.
+- A small in-game lobby panel, with a configurable F6 hotkey and a persistent mouse-accessible show/hide control.
 - Host a room on UDP port `27015`.
 - Join a host by IP address and an 8-character room code.
 - A three-player room limit (host + two clients).
@@ -17,7 +17,7 @@ The first milestone adds:
 - Basic remote position and yaw relay at 10 updates per second.
 - Temporary capsule representations for other players, with smoothing.
 
-**Important:** this is an early multiplayer prototype. It relays basic player position and yaw and displays debug capsules, but it does not yet use the real player model/animations or synchronize inventory, creatures, bases, vehicles, or shared world state. The standalone network assembly builds and passes a local host-client pose relay smoke test in GitHub Actions. The BepInEx plugin has not yet been compiled or runtime-tested against an actual Subnautica installation.
+**Important:** this is an early multiplayer prototype. It relays basic player position and yaw and displays debug capsules, but it does not yet use the real player model/animations or synchronize inventory, creatures, bases, vehicles, or shared world state. The standalone network assembly builds and passes a local host-client pose relay smoke test in GitHub Actions. The F6 shortcut now uses BepInEx's KeyboardShortcut input abstraction, and the panel has a persistent mouse-accessible fallback button. The BepInEx plugin still needs a local build and in-game verification against an actual Subnautica installation.
 
 ## Build
 
