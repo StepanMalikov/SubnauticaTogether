@@ -99,6 +99,7 @@ public sealed class Plugin : BaseUnityPlugin
         _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
         _network.RemotePlayerMotionReceived += OnRemotePoseMotion;
         _network.RemoteAnimationReceived += OnRemoteAnimationReceived;
+        _network.RemoteAnimationTriggerReceived += OnRemoteAnimationTriggerReceived;
         _network.RemotePlayerLeft += OnRemotePlayerLeft;
         _network.ConnectionLost += OnConnectionLost;
         _network.WorldPickupRequested += OnWorldPickupRequested;
@@ -109,6 +110,7 @@ public sealed class Plugin : BaseUnityPlugin
             Log.LogInfo("Stored private inventory snapshot for peer " + peerId +
                 " (" + snapshot.Stacks.Count + " slots).");
         InstallInventoryHooks();
+        InstallAnimatorTriggerHooks();
         RefreshHostAddresses();
         Log.LogInfo($"{PluginName} {PluginVersion} loaded. Unity {Application.unityVersion}; game {Application.version}.");
     }
@@ -428,6 +430,91 @@ public sealed class Plugin : BaseUnityPlugin
     private static void InventoryMutationPostfix(object __instance)
     {
         _instance?.ScheduleInventorySnapshot();
+    }
+
+    private void InstallAnimatorTriggerHooks()
+    {
+        Type? animatorType = FindGameType("UnityEngine.Animator");
+        Type? harmonyType = FindGameType("HarmonyLib.Harmony");
+        Type? harmonyMethodType = FindGameType("HarmonyLib.HarmonyMethod");
+        if (animatorType == null || harmonyType == null || harmonyMethodType == null || _harmony == null)
+        {
+            Log.LogWarning("Animator trigger relay unavailable: Animator or Harmony was not found.");
+            return;
+        }
+
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Static |
+            BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo? patchMethod = harmonyType.GetMethods(flags).FirstOrDefault(method =>
+            method.Name == "Patch" && method.GetParameters().Length == 5);
+        MethodInfo? integerPostfix = typeof(Plugin).GetMethod(nameof(AnimatorSetTriggerByIdPostfix),
+            BindingFlags.Static | BindingFlags.NonPublic);
+        MethodInfo? stringPostfix = typeof(Plugin).GetMethod(nameof(AnimatorSetTriggerByNamePostfix),
+            BindingFlags.Static | BindingFlags.NonPublic);
+        if (patchMethod == null || integerPostfix == null || stringPostfix == null)
+        {
+            Log.LogWarning("Animator trigger relay unavailable: Harmony Patch API was not found.");
+            return;
+        }
+
+        int installed = 0;
+        installed += PatchInventoryMethod(animatorType, "SetTrigger",
+            new[] { "Int32" }, patchMethod, harmonyMethodType, integerPostfix);
+        installed += PatchInventoryMethod(animatorType, "SetTrigger",
+            new[] { "String" }, patchMethod, harmonyMethodType, stringPostfix);
+        Log.LogInfo("Installed " + installed + " local Animator trigger hooks.");
+    }
+
+    private static void AnimatorSetTriggerByIdPostfix(object __instance, int id)
+    {
+        _instance?.HandleLocalAnimatorTrigger(__instance as Animator, id);
+    }
+
+    private static void AnimatorSetTriggerByNamePostfix(object __instance, string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        Type? animatorType = FindGameType("UnityEngine.Animator");
+        MethodInfo? hashMethod = animatorType?.GetMethod("StringToHash",
+            BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
+        if (hashMethod == null) return;
+        try
+        {
+            int hash = Convert.ToInt32(hashMethod.Invoke(null, new object[] { name }));
+            _instance?.HandleLocalAnimatorTrigger(__instance as Animator, hash);
+        }
+        catch { }
+    }
+
+    private void HandleLocalAnimatorTrigger(Animator? animator, int nameHash)
+    {
+        if (animator == null || nameHash == 0 || _network == null || !_network.IsConnected)
+            return;
+
+        Transform? player = _localPlayer ?? FindLocalPlayerTransform();
+        if (player == null) return;
+        Transform? body = player.Find("body");
+        if (body == null)
+        {
+            foreach (Transform child in player.GetComponentsInChildren<Transform>(true))
+            {
+                if (child != player && string.Equals(child.name, "body", StringComparison.OrdinalIgnoreCase))
+                {
+                    body = child;
+                    break;
+                }
+            }
+        }
+        if (body == null) return;
+
+        Animator[] animators = body.GetComponentsInChildren<Animator>(true);
+        int animatorIndex = -1;
+        for (int i = 0; i < animators.Length && i < PlayerAnimationSnapshot.MaximumAnimators; i++)
+            if (animators[i] == animator) { animatorIndex = i; break; }
+        if (animatorIndex < 0) return;
+
+        var trigger = new PlayerAnimationTriggerEvent((byte)animatorIndex, nameHash);
+        if (_network.IsHost) _network.PublishLocalAnimationTrigger(trigger);
+        else _network.SendLocalAnimationTrigger(trigger);
     }
 
     private void ScheduleInventorySnapshot()
@@ -2020,6 +2107,12 @@ public sealed class Plugin : BaseUnityPlugin
             avatar.ApplyAnimation(snapshot);
     }
 
+    private void OnRemoteAnimationTriggerReceived(int playerId, PlayerAnimationTriggerEvent trigger)
+    {
+        if (_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
+            avatar.ApplyTrigger(trigger);
+    }
+
     private PlayerAnimationSnapshot? CaptureLocalAnimationSnapshot()
     {
         if (_localPlayer == null) return null;
@@ -2441,6 +2534,13 @@ public sealed class Plugin : BaseUnityPlugin
                         break;
                 }
             }
+        }
+        public void ApplyTrigger(PlayerAnimationTriggerEvent trigger)
+        {
+            if (trigger.AnimatorIndex >= _animators.Length) return;
+            Animator animator = _animators[trigger.AnimatorIndex];
+            if (animator != null && animator.enabled)
+                animator.SetTrigger(trigger.NameHash);
         }
         public void Smooth(float deltaTime)
         {
