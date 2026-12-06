@@ -498,7 +498,7 @@ public sealed class Plugin : BaseUnityPlugin
         }
         catch (Exception exception)
         {
-            _instance?.Log.LogWarning("Could not process native item drop: " +
+            Log.LogWarning("Could not process native item drop: " +
                 exception.GetBaseException().Message);
         }
     }
