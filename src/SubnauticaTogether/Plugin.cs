@@ -32,6 +32,9 @@ public sealed class Plugin : BaseUnityPlugin
     private readonly WorldEntityTracker _worldEntityTracker = new WorldEntityTracker();
     private readonly Dictionary<ulong, ReplicatedEntityState> _replicatedWorldEntities = new Dictionary<ulong, ReplicatedEntityState>();
     private readonly Dictionary<ulong, Component> _hostPickupables = new Dictionary<ulong, Component>();
+    private readonly Dictionary<ulong, Component> _replicatedPickupables = new Dictionary<ulong, Component>();
+    private readonly HashSet<ulong> _spawnedPickupableReplicas = new HashSet<ulong>();
+    private readonly HashSet<ulong> _pendingPickupableReplicaSpawns = new HashSet<ulong>();
     private readonly Dictionary<int, Vector3> _remotePlayerPositions = new Dictionary<int, Vector3>();
     private readonly Dictionary<int, float> _remotePlayerPositionTimes = new Dictionary<int, float>();
     private readonly Dictionary<ulong, PendingPickup> _pendingLocalPickups = new Dictionary<ulong, PendingPickup>();
@@ -372,6 +375,7 @@ public sealed class Plugin : BaseUnityPlugin
                 ReplicatedEntityKind.Item, techName, position.x, position.y, position.z,
                 pickupable.transform.eulerAngles.y);
             _hostPickupables[state.NetworkId] = pickupable;
+            _replicatedPickupables[state.NetworkId] = pickupable;
             _network?.PublishEntityState(state);
         }
         return true;
