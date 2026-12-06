@@ -373,6 +373,15 @@ public sealed class Plugin : BaseUnityPlugin
         _nativeHostPage.Clear();
         _nativeJoinPage.Clear();
 
+        // A menu can be recreated while the plugin remains alive. Remove any
+        // leftovers from an earlier injection before taking the original snapshot.
+        for (int i = buttonsRoot.childCount - 1; i >= 0; i--)
+        {
+            Transform child = buttonsRoot.GetChild(i);
+            if (child != null && IsSubnauticaTogetherMenuObject(child.gameObject.name))
+                UnityEngine.Object.Destroy(child.gameObject);
+        }
+
         for (int i = 0; i < buttonsRoot.childCount; i++)
         {
             Transform child = buttonsRoot.GetChild(i);
@@ -674,20 +683,40 @@ public sealed class Plugin : BaseUnityPlugin
         ShowNativePage(_nativeJoinPage);
     }
 
+    private static bool IsSubnauticaTogetherMenuObject(string name)
+        => name == "ButtonSubnauticaTogether"
+            || name.StartsWith("ButtonST", StringComparison.Ordinal)
+            || name.StartsWith("InputST", StringComparison.Ordinal);
+
+    private void SetNativeMenuVisibleItems(IEnumerable<GameObject> visibleItems)
+    {
+        if (_nativeMenuButtons == null) return;
+        HashSet<GameObject> visible = new HashSet<GameObject>(
+            visibleItems.Where(item => item != null));
+
+        // Control every direct child of the game's layout container, not just
+        // the objects tracked by this plugin. This prevents stale/cloned Play
+        // buttons from remaining visible after menu recreation or page changes.
+        for (int i = 0; i < _nativeMenuButtons.childCount; i++)
+        {
+            Transform child = _nativeMenuButtons.GetChild(i);
+            if (child == null) continue;
+            GameObject item = child.gameObject;
+            item.SetActive(visible.Contains(item));
+        }
+    }
+
     private void ShowNativePage(List<GameObject> page)
     {
-        foreach (GameObject original in _nativeOriginalButtons) if (original != null) original.SetActive(false);
-        if (_nativeNetworkButton != null) _nativeNetworkButton.SetActive(false);
-        foreach (GameObject item in _nativePageObjects) if (item != null) item.SetActive(false);
-        foreach (GameObject item in page) if (item != null) item.SetActive(true);
+        SetNativeMenuVisibleItems(page);
         RefreshNativeMenuStatus();
     }
 
     private void ReturnToOriginalMainMenu()
     {
-        foreach (GameObject item in _nativePageObjects) if (item != null) item.SetActive(false);
-        foreach (GameObject original in _nativeOriginalButtons) if (original != null) original.SetActive(true);
-        if (_nativeNetworkButton != null) _nativeNetworkButton.SetActive(true);
+        List<GameObject> visible = new List<GameObject>(_nativeOriginalButtons);
+        if (_nativeNetworkButton != null) visible.Add(_nativeNetworkButton);
+        SetNativeMenuVisibleItems(visible);
     }
 
     private void StartHostFromNativeMenu()
