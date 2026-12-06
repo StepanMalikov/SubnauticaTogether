@@ -349,7 +349,12 @@ public sealed class LobbyNetwork : IDisposable
             return;
 
         if (state.Operation == ReplicatedEntityOperation.Despawn)
+        {
+            if (!_authoritativeEntities.TryGetValue(state.NetworkId, out ReplicatedEntityState? existing) ||
+                state.Sequence <= existing.Sequence)
+                return;
             _authoritativeEntities.Remove(state.NetworkId);
+        }
         else
         {
             if (_authoritativeEntities.Count >= MaximumReplicatedEntities &&
