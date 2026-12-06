@@ -128,6 +128,7 @@ host.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
         snapshot.Stacks.Count == 2 && snapshot.Stacks[0].TechType == "Titanium" &&
         snapshot.Stacks[1].TechType == "Copper")
         hostStoredClientPrivateInventory = true;
+    Console.WriteLine("DEBUG: host stored client inventory snapshot for peer " + peerId);
 };
 host.RemoteAnimationReceived += (id, snapshot) =>
 {
@@ -188,7 +189,11 @@ secondClient.StatusChanged += message =>
         secondClientConnected = true;
 };
 secondClient.ConnectionLost += () => secondClientObservedHostLoss = true;
-secondClient.PrivateInventorySnapshotReceived += _ => secondClientReceivedPrivateInventory = true;
+secondClient.PrivateInventorySnapshotReceived += _ =>
+{
+    secondClientReceivedPrivateInventory = true;
+    Console.WriteLine("DEBUG: second client received a private inventory snapshot");
+};
 secondClient.WorldPickupResultReceived += _ => secondClientReceivedPickupGrant = true;
 secondClient.EntityStateReceived += state =>
 {
@@ -202,7 +207,10 @@ client.PrivateInventorySnapshotReceived += snapshot =>
 {
     if (snapshot.Sequence == inventory.Sequence && snapshot.Stacks.Count == 2 &&
         snapshot.Stacks[0].TechType == "Titanium" && snapshot.Stacks[1].TechType == "Copper")
+    {
         clientReceivedPrivateInventory = true;
+        Console.WriteLine("DEBUG: client received its private inventory snapshot");
+    }
 };
 
 client.EntityStateReceived += state =>
@@ -251,7 +259,10 @@ host.InventoryActionRequested += (peerId, request) =>
 {
     if (peerId >= 0 && request.Action == InventoryAction.Move &&
         request.Slot == 0 && request.TargetSlot == 4)
+    {
+        Console.WriteLine("DEBUG: host received inventory action from peer " + peerId);
         host.PublishPrivateInventorySnapshot(peerId, inventory);
+    }
 };
 
 host.ClientWorldSightingsReceived += (ownerId, sightings) =>
@@ -473,6 +484,9 @@ if (!hostReceivedPickupRequest || !clientReceivedPickupGrant || !clientReceivedP
 
 if (!clientReceivedPrivateInventory || secondClientReceivedPrivateInventory)
 {
+    Console.Error.WriteLine("DEBUG FLAGS: hostStored=" + hostStoredClientPrivateInventory +
+        " clientReceived=" + clientReceivedPrivateInventory +
+        " secondClientReceived=" + secondClientReceivedPrivateInventory);
     Console.Error.WriteLine("Private inventory snapshot was not delivered exclusively to its owner.");
     return 19;
 }
