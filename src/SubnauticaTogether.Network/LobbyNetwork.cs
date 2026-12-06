@@ -12,12 +12,13 @@ namespace SubnauticaTogether.Network;
 public sealed class LobbyNetwork : IDisposable
 {
     private const int DefaultPort = 27015;
-    private const string ConnectionKey = "SubnauticaTogether-v1";
     private const int MaximumPlayers = 3;
 
     private readonly EventBasedNetListener _listener;
     private NetManager? _manager;
     private bool _isHost;
+
+    public string RoomCode { get; private set; } = string.Empty;
 
     public event Action<string>? StatusChanged;
 
@@ -39,7 +40,7 @@ public sealed class LobbyNetwork : IDisposable
                 return;
             }
 
-            request.AcceptIfKey(ConnectionKey);
+            request.AcceptIfKey(RoomCode);
         };
 
         _listener.PeerConnectedEvent += peer =>
@@ -92,13 +93,21 @@ public sealed class LobbyNetwork : IDisposable
         }
 
         _isHost = true;
-        SetStatus($"Room created. Share your IP; UDP port {DefaultPort}. (1/3)");
+        RoomCode = Guid.NewGuid().ToString("N").Substring(0, 8);
+        SetStatus($"Room created. Code: {RoomCode}. Share your IP; UDP port {DefaultPort}. (1/3)");
 
     }
 
-    public void StartClient(string address)
+    public void StartClient(string address, string roomCode)
     {
         Stop();
+        roomCode = (roomCode ?? string.Empty).Trim().ToLowerInvariant();
+        if (roomCode.Length != 8 || !IsHexCode(roomCode))
+        {
+            SetStatus("Enter the 8-character room code from the host.");
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(address))
         {
             SetStatus("Enter the host IP address.");
@@ -118,10 +127,22 @@ public sealed class LobbyNetwork : IDisposable
         }
 
         _isHost = false;
-        NetPeer? peer = _manager.Connect(address, DefaultPort, ConnectionKey);
+        RoomCode = roomCode;
+        NetPeer? peer = _manager.Connect(address, DefaultPort, roomCode);
         SetStatus(peer == null
             ? "Connection could not be started. Check the IP and port."
             : $"Connecting to {address}:{DefaultPort}...");
+    }
+
+    private static bool IsHexCode(string value)
+    {
+        foreach (char character in value)
+        {
+            if (!Uri.IsHexDigit(character))
+                return false;
+        }
+
+        return true;
     }
 
     public void PollEvents()
@@ -134,6 +155,7 @@ public sealed class LobbyNetwork : IDisposable
         _manager?.Stop();
         _manager = null;
         _isHost = false;
+        RoomCode = string.Empty;
         SetStatus("Not connected");
     }
 
