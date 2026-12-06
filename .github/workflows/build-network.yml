@@ -1,4 +1,4 @@
-name: Build network layer
+name: Build and test network layer
 
 on:
   push:
@@ -16,6 +16,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Restore
-        run: dotnet restore src/SubnauticaTogether.Network/SubnauticaTogether.Network.csproj
+        run: dotnet restore tests/NetworkSmokeTest/NetworkSmokeTest.csproj
       - name: Build network layer
-        run: dotnet build src/SubnauticaTogether.Network/SubnauticaTogether.Network.csproj --configuration Release --no-restore
+        run: dotnet build tests/NetworkSmokeTest/NetworkSmokeTest.csproj --configuration Release --no-restore
+      - name: Run local host-client smoke test
+        run: dotnet run --project tests/NetworkSmokeTest/NetworkSmokeTest.csproj --configuration Release --no-build
