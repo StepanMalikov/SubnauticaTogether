@@ -50,6 +50,8 @@ public sealed class Plugin : BaseUnityPlugin
     private Vector3 _lastLocalPosePosition;
     private float _lastLocalPoseTime;
     private bool _hasLocalPoseSample;
+    private bool _inventoryApiDumped;
+    private float _nextInventoryApiCheck;
 
     private void Awake()
     {
@@ -69,6 +71,19 @@ public sealed class Plugin : BaseUnityPlugin
     private void Update()
     {
         _network?.PollEvents();
+
+        // Emit a one-time API map from the actual installed game build. This is
+        // diagnostic only: no inventory mutation is attempted until signatures
+        // and runtime behavior have been verified against this build.
+        if (!_inventoryApiDumped && Time.unscaledTime >= _nextInventoryApiCheck)
+        {
+            _nextInventoryApiCheck = Time.unscaledTime + 2f;
+            if (FindGameType("Inventory") != null)
+            {
+                DumpInventoryApi();
+                _inventoryApiDumped = true;
+            }
+        }
 
         if (_localPlayer == null && Time.unscaledTime >= _nextPlayerLookup)
         {
@@ -195,6 +210,50 @@ public sealed class Plugin : BaseUnityPlugin
             if (type != null) return type;
         }
         return null;
+    }
+
+    private void DumpInventoryApi()
+    {
+        string[] typeNames = { "Inventory", "ItemsContainer", "Pickupable", "InventoryItem", "Equipment", "TechType" };
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic |
+            BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        Log.LogInfo("=== Subnautica inventory API diagnostic: begin ===");
+
+        foreach (string typeName in typeNames)
+        {
+            Type? type = FindGameType(typeName);
+            if (type == null)
+            {
+                Log.LogWarning("Inventory API type not found: " + typeName);
+                continue;
+            }
+
+            Log.LogInfo("API TYPE " + type.FullName);
+            if (type.IsEnum)
+            {
+                string[] values = Enum.GetNames(type);
+                Log.LogInfo("  enum values: " + string.Join(", ", values));
+            }
+
+            foreach (FieldInfo field in type.GetFields(flags))
+                Log.LogInfo("  FIELD " + field.FieldType.FullName + " " + field.Name);
+
+            foreach (PropertyInfo property in type.GetProperties(flags))
+            {
+                MethodInfo? getter = property.GetGetMethod(true);
+                MethodInfo? setter = property.GetSetMethod(true);
+                Log.LogInfo("  PROPERTY " + property.PropertyType.FullName + " " + property.Name +
+                    " get=" + (getter != null) + " set=" + (setter != null));
+            }
+
+            foreach (MethodInfo method in type.GetMethods(flags))
+            {
+                if (method.IsSpecialName) continue;
+                Log.LogInfo("  METHOD " + method.ToString());
+            }
+        }
+
+        Log.LogInfo("=== Subnautica inventory API diagnostic: end ===");
     }
 
     private void OnWorldSnapshot(IReadOnlyList<WorldObjectSnapshot> snapshot)
