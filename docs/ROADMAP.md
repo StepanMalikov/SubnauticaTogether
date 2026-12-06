@@ -20,7 +20,6 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Disable copied body gameplay scripts and colliders; freeze cloned rigidbodies
 - [x] Remove remote avatars on peer departure and clear visuals when host connection is lost
 - [x] Test disconnect notifications in host/client smoke test
-- [ ] Verify body clone hierarchy and visible model in a live game
 - [ ] Verify body clone hierarchy and visible model in a live two-client game
 - [ ] Synchronize one-shot trigger events, underwater/swim state, aiming and held-tool visuals
 
@@ -56,8 +55,9 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Host removes the approved world item and broadcasts its despawn; item markers are included in the shared map
 - [x] Other clients remove the matching local world-item replica after the host-authoritative despawn
 - [ ] Verify approved pickup, inventory-full rejection and duplicate-click races in a live two-client game
-- [ ] Hook inventory actions and private inventory snapshots into Subnautica Inventory / ItemsContainer APIs
-- [ ] Synchronize equipment, quick slots, containers, item drop/use/move and stack rules
+- [x] Hook Inventory / ItemsContainer / Equipment mutation events and send bounded owner-only inventory snapshots to the host
+- [x] Report main-grid capacity and reject host-approved pickups when no reported cell is available
+- [ ] Synchronize equipment, quick-slot binding/selection, containers, item drop/use/move and complete stack rules
 - [ ] Persist private inventory snapshots against stable player identities across disconnects/restarts
 - [ ] Shared construction and base modules
 - [ ] Seamoth, Prawn Suit and Cyclops synchronization
