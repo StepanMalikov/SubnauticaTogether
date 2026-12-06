@@ -22,11 +22,15 @@ public sealed class PlayerInventorySnapshot
     public const int MaximumStacks = 64;
     private readonly List<InventoryStack> _stacks;
     public uint Sequence { get; }
+    /// <summary>Number of cells in the player's main inventory grid (equipment is represented after this range).</summary>
+    public int Capacity { get; }
     public IReadOnlyList<InventoryStack> Stacks => _stacks;
-    public PlayerInventorySnapshot(uint sequence, IReadOnlyList<InventoryStack> stacks)
+    public PlayerInventorySnapshot(uint sequence, IReadOnlyList<InventoryStack> stacks,
+        int capacity = MaximumSlots)
     {
         if (stacks == null) throw new ArgumentNullException(nameof(stacks));
         if (stacks.Count > MaximumStacks) throw new ArgumentOutOfRangeException(nameof(stacks));
+        if (capacity < 1 || capacity > MaximumSlots) throw new ArgumentOutOfRangeException(nameof(capacity));
         var occupied = new HashSet<int>();
         _stacks = new List<InventoryStack>(stacks.Count);
         foreach (InventoryStack stack in stacks)
@@ -36,6 +40,7 @@ public sealed class PlayerInventorySnapshot
             _stacks.Add(stack);
         }
         Sequence = sequence;
+        Capacity = capacity;
     }
 }
 public enum InventoryAction : byte { Pickup = 1, Drop = 2, Use = 3, Move = 4 }
