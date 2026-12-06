@@ -1,0 +1,81 @@
+using System.Diagnostics;
+using SubnauticaTogether.Network;
+
+using var host = new LobbyNetwork();
+using var client = new LobbyNetwork();
+
+bool clientConnected = false;
+bool hostReceivedClientPose = false;
+bool clientReceivedHostPose = false;
+
+host.RemotePoseReceived += (id, x, y, z, yaw) =>
+{
+    if (id >= 0 && Math.Abs(x - 1.25f) < 0.01f &&
+        Math.Abs(y - 2.5f) < 0.01f && Math.Abs(z - 3.75f) < 0.01f &&
+        Math.Abs(yaw - 45f) < 0.01f)
+        hostReceivedClientPose = true;
+};
+
+client.StatusChanged += message =>
+{
+    if (message.StartsWith("Connected to host.", StringComparison.Ordinal))
+        clientConnected = true;
+};
+
+client.RemotePoseReceived += (id, x, y, z, yaw) =>
+{
+    if (id == -1 && Math.Abs(x - 10f) < 0.01f &&
+        Math.Abs(y - 20f) < 0.01f && Math.Abs(z - 30f) < 0.01f &&
+        Math.Abs(yaw - 90f) < 0.01f)
+        clientReceivedHostPose = true;
+};
+
+host.StartHost();
+if (string.IsNullOrWhiteSpace(host.RoomCode))
+{
+    Console.Error.WriteLine("Host did not generate a room code.");
+    return 1;
+}
+
+client.StartClient("127.0.0.1", host.RoomCode);
+var timer = Stopwatch.StartNew();
+bool clientPoseSent = false;
+bool hostPoseSent = false;
+
+while (timer.Elapsed < TimeSpan.FromSeconds(8))
+{
+    host.PollEvents();
+    client.PollEvents();
+
+    if (clientConnected && !clientPoseSent)
+    {
+        client.SendLocalPose(1.25f, 2.5f, 3.75f, 45f);
+        clientPoseSent = true;
+    }
+
+    if (hostReceivedClientPose && !hostPoseSent)
+    {
+        host.SendLocalPose(10f, 20f, 30f, 90f);
+        hostPoseSent = true;
+    }
+
+    if (hostReceivedClientPose && clientReceivedHostPose)
+        break;
+
+    Thread.Sleep(5);
+}
+
+if (!hostReceivedClientPose)
+{
+    Console.Error.WriteLine("Host did not receive the client's player pose.");
+    return 2;
+}
+
+if (!clientReceivedHostPose)
+{
+    Console.Error.WriteLine("Client did not receive the host's player pose.");
+    return 3;
+}
+
+Console.WriteLine("PASS: room handshake and bidirectional player-pose relay.");
+return 0;
