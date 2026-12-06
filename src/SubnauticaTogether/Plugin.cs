@@ -403,7 +403,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private bool HandleNetworkPickupClick(Component pickupable, object[] arguments)
     {
-        if (_network == null || _network.IsHost || _network.CurrentPlayerCount <= 0)
+        if (_network == null || _network.IsHost || string.IsNullOrEmpty(_network.RoomCode))
             return true;
 
         if (!TryReadPickupable(pickupable, out string techName, out int techTypeId, out bool canPickup))
@@ -472,7 +472,7 @@ public sealed class Plugin : BaseUnityPlugin
         if (_network.CompleteWorldPickupRequest(peerId, request, true, techTypeId, 1))
         {
             _hostPickupables.Remove(request.NetworkId);
-            Destroy(component.gameObject);
+            UnityEngine.Object.Destroy(component.gameObject);
             _status = "Игрок подобрал: " + techName;
         }
     }
@@ -2020,6 +2020,20 @@ public sealed class Plugin : BaseUnityPlugin
         public bool IsRadmin { get; }
         public HostAddressOption(string label, string address, bool isRadmin)
         { Label = label; Address = address; IsRadmin = isRadmin; }
+    }
+
+    private sealed class PendingPickup
+    {
+        public Component Pickupable { get; }
+        public object[] Arguments { get; }
+        public int TechTypeId { get; }
+
+        public PendingPickup(Component pickupable, object[] arguments, int techTypeId)
+        {
+            Pickupable = pickupable;
+            Arguments = arguments == null ? Array.Empty<object>() : (object[])arguments.Clone();
+            TechTypeId = techTypeId;
+        }
     }
 
     private sealed class RemoteAvatar
