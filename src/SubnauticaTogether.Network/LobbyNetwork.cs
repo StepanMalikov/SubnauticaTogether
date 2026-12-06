@@ -40,6 +40,7 @@ public sealed class LobbyNetwork : IDisposable
     public bool IsHost => _isHost;
     public event Action<string>? StatusChanged;
     public event Action<int, float, float, float, float>? RemotePoseReceived;
+    public event Action<int, float, float, float, float, float, float, float>? RemotePlayerMotionReceived;
     public event Action<int>? RemotePlayerLeft;
     public event Action<IReadOnlyList<WorldObjectSnapshot>>? WorldSnapshotReceived;
     public event Action<int, IReadOnlyList<WorldObjectSnapshot>>? ClientWorldSightingsReceived;
@@ -115,8 +116,10 @@ public sealed class LobbyNetwork : IDisposable
                             float y = reader.GetFloat();
                             float z = reader.GetFloat();
                             float yaw = reader.GetFloat();
+                            float vx = reader.GetFloat(); float vy = reader.GetFloat(); float vz = reader.GetFloat();
                             RemotePoseReceived?.Invoke(peer.Id, x, y, z, yaw);
-                            BroadcastRemotePose(peer.Id, x, y, z, yaw, peer);
+                            RemotePlayerMotionReceived?.Invoke(peer.Id, x, y, z, yaw, vx, vy, vz);
+                            BroadcastRemotePose(peer.Id, x, y, z, yaw, vx, vy, vz, peer);
                         }
                         break;
 
@@ -128,7 +131,9 @@ public sealed class LobbyNetwork : IDisposable
                             float y = reader.GetFloat();
                             float z = reader.GetFloat();
                             float yaw = reader.GetFloat();
+                            float vx = reader.GetFloat(); float vy = reader.GetFloat(); float vz = reader.GetFloat();
                             RemotePoseReceived?.Invoke(playerId, x, y, z, yaw);
+                            RemotePlayerMotionReceived?.Invoke(playerId, x, y, z, yaw, vx, vy, vz);
                         }
                         break;
 
@@ -251,7 +256,9 @@ public sealed class LobbyNetwork : IDisposable
             : $"Connecting to {address}:{DefaultPort}...");
     }
 
-    public void SendLocalPose(float x, float y, float z, float yaw)
+    public void SendLocalPose(float x, float y, float z, float yaw) => SendLocalPose(x, y, z, yaw, 0f, 0f, 0f);
+
+    public void SendLocalPose(float x, float y, float z, float yaw, float velocityX, float velocityY, float velocityZ)
     {
         if (_manager == null || _manager.ConnectedPeersCount == 0)
             return;
@@ -265,6 +272,7 @@ public sealed class LobbyNetwork : IDisposable
             writer.Put(y);
             writer.Put(z);
             writer.Put(yaw);
+            writer.Put(velocityX); writer.Put(velocityY); writer.Put(velocityZ);
             foreach (NetPeer peer in _manager.ConnectedPeerList)
                 peer.Send(writer, DeliveryMethod.Sequenced);
         }
@@ -275,6 +283,7 @@ public sealed class LobbyNetwork : IDisposable
             writer.Put(y);
             writer.Put(z);
             writer.Put(yaw);
+            writer.Put(velocityX); writer.Put(velocityY); writer.Put(velocityZ);
             foreach (NetPeer peer in _manager.ConnectedPeerList)
                 peer.Send(writer, DeliveryMethod.Sequenced);
         }
@@ -485,7 +494,7 @@ public sealed class LobbyNetwork : IDisposable
         return result;
     }
 
-    private void BroadcastRemotePose(int playerId, float x, float y, float z, float yaw, NetPeer source)
+    private void BroadcastRemotePose(int playerId, float x, float y, float z, float yaw, float velocityX, float velocityY, float velocityZ, NetPeer source)
     {
         if (_manager == null) return;
         var writer = new NetDataWriter();
@@ -495,6 +504,7 @@ public sealed class LobbyNetwork : IDisposable
         writer.Put(y);
         writer.Put(z);
         writer.Put(yaw);
+        writer.Put(velocityX); writer.Put(velocityY); writer.Put(velocityZ);
         foreach (NetPeer peer in _manager.ConnectedPeerList)
             if (peer.Id != source.Id) peer.Send(writer, DeliveryMethod.Sequenced);
     }
