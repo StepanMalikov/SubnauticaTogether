@@ -2049,11 +2049,25 @@ public sealed class Plugin : BaseUnityPlugin
         {
             _replicatedWorldEntities.Remove(state.NetworkId);
             _hostPickupables.Remove(state.NetworkId);
-            if (_network?.IsHost != true)
+            _pendingPickupableReplicaSpawns.Remove(state.NetworkId);
+            bool pickupPending = _pendingLocalPickups.Values.Any(pending =>
+                pending.NetworkId == state.NetworkId);
+            if (_replicatedPickupables.TryGetValue(state.NetworkId, out Component? replica))
             {
-                bool pickupPending = _pendingLocalPickups.Values.Any(pending =>
-                    pending.NetworkId == state.NetworkId);
-                if (!pickupPending) RemoveLocalPickupableReplica(state);
+                _replicatedPickupables.Remove(state.NetworkId);
+                if (_network?.IsHost == true)
+                {
+                    _spawnedPickupableReplicas.Remove(state.NetworkId);
+                }
+                else if (!pickupPending)
+                {
+                    _spawnedPickupableReplicas.Remove(state.NetworkId);
+                    if (replica != null) UnityEngine.Object.Destroy(replica.gameObject);
+                }
+            }
+            else if (_network?.IsHost != true && !pickupPending)
+            {
+                RemoveLocalPickupableReplica(state);
             }
             if (_remoteWorldMarkers.TryGetValue(markerKey, out RemoteWorldMarker? oldMarker))
             {
@@ -2069,13 +2083,201 @@ public sealed class Plugin : BaseUnityPlugin
         if (!_mapEntityIds.ContainsKey(state.NetworkId))
             _mapEntityIds[state.NetworkId] = _nextMapEntityId++;
 
-        WorldObjectKind markerKind = state.Kind == ReplicatedEntityKind.Item
-            ? WorldObjectKind.Item
-            : state.Kind == ReplicatedEntityKind.Creature
-                ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
+        if (state.Kind == ReplicatedEntityKind.Item)
+        {
+            UpsertPickupableReplica(state);
+            RebuildLatestWorldSnapshot();
+            return;
+        }
+
+        WorldObjectKind markerKind = state.Kind == ReplicatedEntityKind.Creature
+            ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
         UpsertWorldMarker(markerKey, markerKind,
             new Vector3(state.X, state.Y, state.Z), state.Yaw);
         RebuildLatestWorldSnapshot();
+    }
+
+    private void UpsertPickupableReplica(ReplicatedEntityState state)
+    {
+        if (_network?.IsHost == true &&
+            _hostPickupables.TryGetValue(state.NetworkId, out Component? hostPickupable) &&
+            hostPickupable != null)
+        {
+            _replicatedPickupables[state.NetworkId] = hostPickupable;
+            return;
+        }
+
+        if (_replicatedPickupables.TryGetValue(state.NetworkId, out Component? existing) &&
+            existing != null)
+        {
+            existing.transform.position = new Vector3(state.X, state.Y, state.Z);
+            existing.transform.rotation = Quaternion.Euler(0f, state.Yaw, 0f);
+            return;
+        }
+
+        Component? localPickupable = FindLocalPickupableReplica(state);
+        if (localPickupable != null)
+        {
+            _replicatedPickupables[state.NetworkId] = localPickupable;
+            localPickupable.transform.position = new Vector3(state.X, state.Y, state.Z);
+            localPickupable.transform.rotation = Quaternion.Euler(0f, state.Yaw, 0f);
+            return;
+        }
+
+        if (!_pendingPickupableReplicaSpawns.Add(state.NetworkId)) return;
+        try
+        {
+            MethodInfo? startCoroutine = GetType().GetMethods(
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .FirstOrDefault(method =>
+                {
+                    if (method.Name != "StartCoroutine") return false;
+                    ParameterInfo[] parameters = method.GetParameters();
+                    return parameters.Length == 1 &&
+                        typeof(IEnumerator).IsAssignableFrom(parameters[0].ParameterType);
+                });
+            if (startCoroutine == null)
+                throw new MissingMethodException("MonoBehaviour.StartCoroutine(IEnumerator) was not found.");
+            startCoroutine.Invoke(this, new object[] { SpawnPickupableReplica(state.NetworkId, state.Payload) });
+        }
+        catch (Exception exception)
+        {
+            _pendingPickupableReplicaSpawns.Remove(state.NetworkId);
+            Log.LogWarning("Could not start item prefab load for " + state.Payload + ": " +
+                exception.GetBaseException().Message);
+        }
+    }
+
+    private Component? FindLocalPickupableReplica(ReplicatedEntityState state)
+    {
+        Type? pickupableType = FindGameType("Pickupable");
+        if (pickupableType == null) return null;
+
+        UnityEngine.Object[] found;
+        try { found = UnityEngine.Object.FindObjectsOfType(pickupableType); }
+        catch { return null; }
+
+        Component? nearest = null;
+        float nearestDistanceSquared = 6.25f;
+        Vector3 target = new Vector3(state.X, state.Y, state.Z);
+        foreach (UnityEngine.Object item in found)
+        {
+            Component? candidate = item as Component;
+            if (candidate == null || candidate.transform == null ||
+                _replicatedPickupables.Values.Any(value => value == candidate) ||
+                !TryReadPickupable(candidate, out string techName, out int techTypeId, out bool canPickup) ||
+                !canPickup ||
+                !string.Equals(techName, state.Payload, StringComparison.Ordinal))
+                continue;
+
+            Vector3 position = candidate.transform.position;
+            float dx = position.x - target.x;
+            float dy = position.y - target.y;
+            float dz = position.z - target.z;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared < nearestDistanceSquared)
+            {
+                nearestDistanceSquared = distanceSquared;
+                nearest = candidate;
+            }
+        }
+        return nearest;
+    }
+
+    private IEnumerator SpawnPickupableReplica(ulong networkId, string techTypeName)
+    {
+        Type? craftDataType = FindGameType("CraftData");
+        Type? techType = FindGameType("TechType");
+        Type? pickupableType = FindGameType("Pickupable");
+        object? prefabTask = null;
+
+        try
+        {
+            if (craftDataType == null || techType == null || pickupableType == null)
+                throw new InvalidOperationException("CraftData, TechType or Pickupable type was unavailable.");
+
+            object techTypeValue = Enum.Parse(techType, techTypeName, true);
+            MethodInfo? loadMethod = craftDataType.GetMethods(
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(method => method.Name == "GetPrefabForTechTypeAsync")
+                .FirstOrDefault(method =>
+                {
+                    ParameterInfo[] parameters = method.GetParameters();
+                    return parameters.Length >= 1 && parameters.Length <= 2 &&
+                        parameters[0].ParameterType == techType &&
+                        (parameters.Length == 1 || parameters[1].ParameterType == typeof(bool));
+                });
+            if (loadMethod == null)
+                throw new MissingMethodException("CraftData.GetPrefabForTechTypeAsync(TechType[, bool]) was not found.");
+
+            ParameterInfo[] loadParameters = loadMethod.GetParameters();
+            object?[] loadArguments = loadParameters.Length == 1
+                ? new object?[] { techTypeValue }
+                : new object?[] { techTypeValue, true };
+            prefabTask = loadMethod.Invoke(null, loadArguments);
+            if (prefabTask == null)
+                throw new InvalidOperationException("CraftData returned a null prefab task.");
+        }
+        catch (Exception exception)
+        {
+            _pendingPickupableReplicaSpawns.Remove(networkId);
+            Log.LogWarning("Could not request item prefab " + techTypeName + ": " +
+                exception.GetBaseException().Message);
+            yield break;
+        }
+
+        yield return prefabTask;
+
+        GameObject? prefab = null;
+        try
+        {
+            MethodInfo? getResult = prefabTask.GetType().GetMethod("GetResult",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null, Type.EmptyTypes, null);
+            if (getResult != null)
+                prefab = getResult.Invoke(prefabTask, null) as GameObject;
+            if (prefab == null)
+                throw new InvalidOperationException("The asynchronous prefab task returned no GameObject.");
+        }
+        catch (Exception exception)
+        {
+            _pendingPickupableReplicaSpawns.Remove(networkId);
+            Log.LogWarning("Could not complete item prefab load " + techTypeName + ": " +
+                exception.GetBaseException().Message);
+            yield break;
+        }
+
+        if (!_replicatedWorldEntities.TryGetValue(networkId, out ReplicatedEntityState? latestState) ||
+            latestState.Kind != ReplicatedEntityKind.Item)
+        {
+            _pendingPickupableReplicaSpawns.Remove(networkId);
+            yield break;
+        }
+
+        GameObject clone;
+        Component? pickupable;
+        try
+        {
+            clone = UnityEngine.Object.Instantiate(prefab);
+            clone.name = "SubnauticaTogether_Item_" + networkId.ToString("X16");
+            clone.transform.position = new Vector3(latestState.X, latestState.Y, latestState.Z);
+            clone.transform.rotation = Quaternion.Euler(0f, latestState.Yaw, 0f);
+            pickupable = GetComponentByType(clone, pickupableType);
+            if (pickupable == null)
+            {
+                UnityEngine.Object.Destroy(clone);
+                throw new InvalidOperationException("Loaded TechType prefab has no Pickupable component.");
+            }
+            _replicatedPickupables[networkId] = pickupable;
+            _spawnedPickupableReplicas.Add(networkId);
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not instantiate item replica " + techTypeName + ": " +
+                exception.GetBaseException().Message);
+        }
+
+        _pendingPickupableReplicaSpawns.Remove(networkId);
     }
 
     private void UpsertWorldMarker(string key, WorldObjectKind kind, Vector3 position, float yaw)
