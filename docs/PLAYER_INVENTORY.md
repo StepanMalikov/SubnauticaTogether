@@ -23,7 +23,8 @@ The following data is private to the owning player and must never be broadcast t
 - Duplicate or stale pickup requests receive an explicit rejection; a second player racing for an already-claimed item cannot receive a second grant.
 - Clients suppress duplicate clicks while a request is pending and clear stalled requests after a 12-second timeout so the item can be retried.
 - On approval, the host removes the world item and broadcasts its despawn; the requesting client invokes the game's original `OnHandClick` locally so the normal Subnautica inventory path grants the item to that player only.
-- Other clients remove their matching world-item replica after receiving the host's despawn. The accepted item grant is sent only to the requesting peer.
+- Other clients remove their matching world-item replica after receiving the host's despawn. When an item is not loaded in a client's scene, the plugin asynchronously loads the matching TechType prefab through `CraftData.GetPrefabForTechTypeAsync` and creates a local Pickupable replica.
+- The accepted item grant is sent only to the requesting peer. If another player wins a simultaneous pickup, the losing client's pending replica is cleaned up when the rejection/despawn sequence completes.
 
 ## Explicit implementation gaps
 
@@ -31,6 +32,7 @@ This is a first working integration layer, not a finished inventory system:
 - The owner snapshot is a client report used for capacity checks; the host does not yet simulate every inventory transaction or restore the snapshot into a new local save.
 - Capacity validation accounts for the footprint area of reported main-grid items, but does not yet reproduce all placement, container-specific, stack, or equipment-only pickup rules.
 - Drop, move, use, quick-slot binding/selection, held-tool model synchronization, and nested storage operations still need game-side adapters.
+- Prefab creation and pickup-replica reconciliation are compiled but still require live validation in the target Subnautica build. The host can only scan world objects currently loaded in its own scene around connected player positions.
 - The host stores snapshots by transient peer ID only. They are not durable across host restarts and do not reconnect to a stable player identity after disconnect.
 - Host's own local inventory remains local to the host process; it is not part of remote peer snapshot storage.
 
