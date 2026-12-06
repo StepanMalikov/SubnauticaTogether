@@ -70,6 +70,7 @@ public sealed class Plugin : BaseUnityPlugin
     private object? _nativeIpInput;
     private object? _nativeRoomInput;
     private bool _nativeMenuInjected;
+    private Component? _nativeMenuOwner;
 
     private void Awake()
     {
@@ -338,7 +339,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void InjectNativeMainMenu(Component menu)
     {
-        if (_nativeMenuInjected && _nativeMenuButtons != null) return;
+        if (_nativeMenuInjected && _nativeMenuOwner == menu && _nativeMenuButtons != null) return;
 
         Type? optionsType = FindGameType("MainMenuPrimaryOptionsMenu");
         if (optionsType == null)
@@ -417,6 +418,7 @@ public sealed class Plugin : BaseUnityPlugin
         _nativeJoinPage.Add(CreateNativeButton(template, buttonsRoot, "ButtonSTJoinBack",
             "НАЗАД", OpenNativeNetworkPage, true));
 
+        _nativeMenuOwner = menu;
         _nativeMenuInjected = true;
         ReturnToOriginalMainMenu();
         Log.LogInfo("Inserted native 'СЕТЕВАЯ ИГРА' item below Play and created native host/join pages.");
@@ -486,6 +488,12 @@ public sealed class Plugin : BaseUnityPlugin
         }
         if (textComponent != null)
         {
+            Type? translationType = FindGameType("TranslationLiveUpdate");
+            if (translationType != null)
+            {
+                Component? translation = GetComponentByType(textComponent.gameObject, translationType);
+                if (translation != null) Destroy(translation);
+            }
             SetMember(input, "textComponent", textComponent);
             SetMember(textComponent, "text", initialText);
             try
