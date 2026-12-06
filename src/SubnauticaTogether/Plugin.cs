@@ -15,6 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ManualLogSource Log = null!;
     private LobbyNetwork? _network;
     private string _address = "127.0.0.1";
+    private string _roomCode = "";
     private string _status = "Not connected";
     private bool _windowOpen = true;
 
@@ -23,7 +24,7 @@ public sealed class Plugin : BaseUnityPlugin
         Log = Logger;
         _network = new LobbyNetwork();
         _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
-        Log.LogInfo($"{PluginName} {PluginVersion} loaded. Multiplayer prototype initialized.");
+        Log.LogInfo($"{PluginName} {PluginVersion} loaded. Unity {Application.unityVersion}; game {Application.version}.");
     }
 
     private void Update()
@@ -51,15 +52,23 @@ public sealed class Plugin : BaseUnityPlugin
         GUILayout.Space(6);
 
         if (GUILayout.Button("Create room"))
+        {
             _network?.StartHost();
+            _roomCode = _network?.RoomCode ?? "";
+        }
 
         GUILayout.BeginHorizontal();
         GUILayout.Label("Host IP:", GUILayout.Width(65));
         _address = GUILayout.TextField(_address, GUILayout.Width(150));
         GUILayout.EndHorizontal();
 
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("Room code:", GUILayout.Width(75));
+        _roomCode = GUILayout.TextField(_roomCode, GUILayout.Width(140));
+        GUILayout.EndHorizontal();
+
         if (GUILayout.Button("Join room"))
-            _network?.StartClient(_address.Trim());
+            _network?.StartClient(_address.Trim(), _roomCode);
 
         if (GUILayout.Button("Disconnect"))
             _network?.Stop();
