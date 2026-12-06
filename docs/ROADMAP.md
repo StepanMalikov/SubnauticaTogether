@@ -14,11 +14,15 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Estimate and relay player velocity
 - [x] Replace capsule creation with an attempt to clone the original player body hierarchy
 - [x] Feed basic locomotion speed/axis floats into remote Animator
+- [x] Capture bounded Float/Int/Bool parameters from the local body Animator hierarchy
+- [x] Relay remote Animator parameters through the host and replay current states to late joiners
+- [x] Keep the remote body under a separate replicated player root while preserving its local offset/rotation
 - [x] Disable copied body gameplay scripts and colliders; freeze cloned rigidbodies
 - [x] Remove remote avatars on peer departure and clear visuals when host connection is lost
 - [x] Test disconnect notifications in host/client smoke test
 - [ ] Verify body clone hierarchy and visible model in a live game
-- [ ] Synchronize underwater/swim state, aiming and tool animations
+- [ ] Verify body clone hierarchy and visible model in a live two-client game
+- [ ] Synchronize one-shot trigger events, underwater/swim state, aiming and held-tool visuals
 
 ## Milestone 0.3 - shared map and creature sightings
 - [x] Versioned-in-code packet types for beacon marker reports and world snapshots
@@ -38,7 +42,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Client interaction requests (host must validate before applying)
 - [x] Late-join snapshot replay for tracked entities
 - [x] Initial player body clone and basic locomotion Animator adapter (runtime verification pending)
-- [ ] Complete player model and Animator state adapter
+- [ ] Verify the complete player model and Animator adapter in a live game (typed parameter transport is implemented)
 - [ ] Game-side creature AI and lifecycle adapter
 - [ ] Verify spawn/despawn/state reconciliation in a live game session
 
