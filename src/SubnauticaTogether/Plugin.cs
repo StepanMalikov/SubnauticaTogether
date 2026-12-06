@@ -33,6 +33,7 @@ public sealed class Plugin : BaseUnityPlugin
     private readonly Dictionary<ulong, ReplicatedEntityState> _replicatedWorldEntities = new Dictionary<ulong, ReplicatedEntityState>();
     private readonly Dictionary<ulong, Component> _hostPickupables = new Dictionary<ulong, Component>();
     private readonly Dictionary<int, Vector3> _remotePlayerPositions = new Dictionary<int, Vector3>();
+    private readonly Dictionary<int, float> _remotePlayerPositionTimes = new Dictionary<int, float>();
     private readonly Dictionary<ulong, PendingPickup> _pendingLocalPickups = new Dictionary<ulong, PendingPickup>();
     private ulong _nextPickupRequestId;
     private static bool _executingApprovedPickup;
@@ -767,6 +768,8 @@ public sealed class Plugin : BaseUnityPlugin
         if (!_hostPickupables.TryGetValue(request.NetworkId, out Component? component) ||
             component == null ||
             !_remotePlayerPositions.TryGetValue(peerId, out Vector3 playerPosition) ||
+            !_remotePlayerPositionTimes.TryGetValue(peerId, out float poseTime) ||
+            Time.unscaledTime - poseTime > 1f ||
             !TryReadPickupable(component, out string techName, out int techTypeId, out bool canPickup) ||
             !canPickup ||
             !_replicatedWorldEntities.TryGetValue(request.NetworkId, out ReplicatedEntityState? state) ||
@@ -877,6 +880,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnRemotePlayerLeft(int playerId)
     {
         _remotePlayerPositions.Remove(playerId);
+        _remotePlayerPositionTimes.Remove(playerId);
         RemoveRemotePlayer(playerId);
     }
 
@@ -1991,6 +1995,7 @@ public sealed class Plugin : BaseUnityPlugin
         float velocityX, float velocityY, float velocityZ)
     {
         _remotePlayerPositions[playerId] = new Vector3(x, y, z);
+        _remotePlayerPositionTimes[playerId] = Time.unscaledTime;
         if (!_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
         {
             GameObject? body = CreateRemotePlayerBody(playerId);
@@ -2175,6 +2180,7 @@ public sealed class Plugin : BaseUnityPlugin
             if (avatar.Transform != null) Destroy(avatar.Transform.gameObject);
         _remotePlayers.Clear();
         _remotePlayerPositions.Clear();
+        _remotePlayerPositionTimes.Clear();
         _hostPickupables.Clear();
         _pendingLocalPickups.Clear();
         ClearWorldMarkers();
