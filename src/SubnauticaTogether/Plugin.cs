@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using SubnauticaTogether.Network;
 using UnityEngine;
@@ -13,10 +14,11 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.stepan.subnauticatogether";
     public const string PluginName = "Subnautica Together";
-    public const string PluginVersion = "0.1.4";
+    public const string PluginVersion = "0.1.5";
 
     internal static ManualLogSource Log = null!;
     private LobbyNetwork? _network;
+    private ConfigEntry<KeyboardShortcut> _toggleWindowKey = null!;
     private readonly Dictionary<int, RemoteAvatar> _remotePlayers = new Dictionary<int, RemoteAvatar>();
     private string _address = "127.0.0.1";
     private string _roomCode = "";
@@ -31,6 +33,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void Awake()
     {
         Log = Logger;
+        _toggleWindowKey = Config.Bind("General", "ToggleWindowKey", new KeyboardShortcut(KeyCode.F6), "Keyboard shortcut for showing or hiding the multiplayer window.");
         _network = new LobbyNetwork();
         _network.StatusChanged += message =>
         {
@@ -44,10 +47,8 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update()
     {
-        // Read the hotkey in Update, not OnGUI. Unity may invoke OnGUI several
-        // times per frame for Layout/Repaint/input events; keep input polling
-        // separate from the IMGUI rendering loop.
-        if (Input.GetKeyDown(KeyCode.F6))
+        // Use BepInEx input abstraction for compatibility with Unity input backends.
+        if (_toggleWindowKey.Value.IsDown())
         {
             _windowOpen = !_windowOpen;
             Log.LogInfo($"Multiplayer window toggled: {_windowOpen}");
@@ -150,14 +151,12 @@ public sealed class Plugin : BaseUnityPlugin
             Log.LogInfo("Subnautica Together OnGUI is running.");
         }
 
-        if (!_windowOpen)
-        {
-            if (GUI.Button(new Rect(12f, 12f, 190f, 34f), "Subnautica Together (F6)"))
-                _windowOpen = true;
-            return;
-        }
+        // Keep a visible mouse fallback even when the main window is hidden.
+        if (GUI.Button(new Rect(12f, 12f, 190f, 30f), _windowOpen ? "Hide Subnautica Together" : "Open Subnautica Together"))
+            _windowOpen = !_windowOpen;
 
-        _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "Subnautica Together 0.1.4");
+        if (_windowOpen)
+            _windowRect = GUI.Window(781204, _windowRect, DrawWindow, "Subnautica Together 0.1.5");
     }
 
     private void DrawWindow(int windowId)
