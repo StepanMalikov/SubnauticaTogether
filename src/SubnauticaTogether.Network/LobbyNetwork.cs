@@ -44,7 +44,7 @@ public sealed class LobbyNetwork : IDisposable
 
         _listener.PeerConnectedEvent += peer =>
         {
-            SetStatus($"Connected: {peer.EndPoint} ({CurrentPlayerCount}/3)");
+            SetStatus($"Connected: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
             {
                 var welcome = new NetDataWriter();
@@ -56,7 +56,7 @@ public sealed class LobbyNetwork : IDisposable
 
         _listener.PeerDisconnectedEvent += (peer, info) =>
         {
-            SetStatus($"Player left: {peer.EndPoint} ({CurrentPlayerCount}/3)");
+            SetStatus($"Player left: {peer} ({CurrentPlayerCount}/3)");
             if (_isHost)
                 BroadcastPlayerCount();
         };
