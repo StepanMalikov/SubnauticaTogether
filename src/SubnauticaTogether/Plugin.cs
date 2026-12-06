@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -60,6 +61,10 @@ public sealed class Plugin : BaseUnityPlugin
     private bool _hasLocalPoseSample;
     private bool _inventoryApiDumped;
     private float _nextInventoryApiCheck;
+    private bool _inventoryDirty;
+    private bool _inventoryConnectionWasActive;
+    private float _nextInventorySnapshotTime;
+    private uint _inventorySnapshotSequence;
     private bool _menuApiDumped;
     private float _nextMenuApiCheck;
     private static Plugin? _instance;
@@ -99,6 +104,10 @@ public sealed class Plugin : BaseUnityPlugin
         _network.WorldPickupResultReceived += OnWorldPickupResultReceived;
         _network.WorldSnapshotReceived += OnWorldSnapshot;
         _network.EntityStateReceived += OnReplicatedEntityState;
+        _network.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
+            Log.LogInfo("Stored private inventory snapshot for peer " + peerId +
+                " (" + snapshot.Stacks.Count + " slots).");
+        InstallInventoryHooks();
         RefreshHostAddresses();
         Log.LogInfo($"{PluginName} {PluginVersion} loaded. Unity {Application.unityVersion}; game {Application.version}.");
     }
@@ -107,6 +116,7 @@ public sealed class Plugin : BaseUnityPlugin
     {
         _network?.PollEvents();
         ProcessNativeButtonFallbackClicks();
+        ProcessInventorySnapshotSync();
         RefreshNativeMenuStatus();
 
         // Discover the exact main-menu API and live hierarchy in this game build.
@@ -318,6 +328,227 @@ public sealed class Plugin : BaseUnityPlugin
             if (type != null) return type;
         }
         return null;
+    }
+
+    private void InstallInventoryHooks()
+    {
+        try
+        {
+            Type? harmonyType = FindGameType("HarmonyLib.Harmony");
+            Type? harmonyMethodType = FindGameType("HarmonyLib.HarmonyMethod");
+            Type? inventoryType = FindGameType("Inventory");
+            Type? itemsContainerType = FindGameType("ItemsContainer");
+            Type? equipmentType = FindGameType("Equipment");
+            if (harmonyType == null || harmonyMethodType == null ||
+                inventoryType == null || itemsContainerType == null || equipmentType == null)
+            {
+                Log.LogWarning("Inventory sync hooks unavailable: required Subnautica or Harmony types were not found.");
+                return;
+            }
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Static |
+                BindingFlags.Public | BindingFlags.NonPublic;
+            if (_harmony == null)
+                _harmony = Activator.CreateInstance(harmonyType, new object[] { PluginGuid + ".Inventory" });
+
+            MethodInfo? patchMethod = harmonyType.GetMethods(flags).FirstOrDefault(method =>
+                method.Name == "Patch" && method.GetParameters().Length == 5);
+            MethodInfo? postfix = typeof(Plugin).GetMethod(nameof(InventoryMutationPostfix),
+                BindingFlags.Static | BindingFlags.NonPublic);
+            if (_harmony == null || patchMethod == null || postfix == null)
+            {
+                Log.LogWarning("Inventory sync hooks unavailable: Harmony Patch API could not be resolved.");
+                return;
+            }
+
+            int installed = 0;
+            installed += PatchInventoryMethod(inventoryType, "OnAddItem",
+                new[] { "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+            installed += PatchInventoryMethod(inventoryType, "OnRemoveItem",
+                new[] { "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+            installed += PatchInventoryMethod(inventoryType, "OnEquip",
+                new[] { "String", "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+            installed += PatchInventoryMethod(inventoryType, "OnUnequip",
+                new[] { "String", "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+            installed += PatchInventoryMethod(itemsContainerType, "NotifyAddItem",
+                new[] { "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+            installed += PatchInventoryMethod(itemsContainerType, "NotifyRemoveItem",
+                new[] { "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+            installed += PatchInventoryMethod(equipmentType, "NotifyEquip",
+                new[] { "String", "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+            installed += PatchInventoryMethod(equipmentType, "NotifyUnequip",
+                new[] { "String", "InventoryItem" }, patchMethod, harmonyMethodType, postfix);
+
+            Log.LogInfo("Installed " + installed + " inventory mutation hooks.");
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not install inventory mutation hooks: " + exception);
+        }
+    }
+
+    private int PatchInventoryMethod(Type targetType, string methodName,
+        string[] parameterTypeNames, MethodInfo patchMethod, Type harmonyMethodType, MethodInfo postfix)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        MethodInfo? target = targetType.GetMethods(flags).FirstOrDefault(method =>
+        {
+            if (method.Name != methodName) return false;
+            ParameterInfo[] parameters = method.GetParameters();
+            if (parameters.Length != parameterTypeNames.Length) return false;
+            for (int i = 0; i < parameters.Length; i++)
+                if (!string.Equals(parameters[i].ParameterType.Name, parameterTypeNames[i], StringComparison.Ordinal))
+                    return false;
+            return true;
+        });
+
+        if (target == null)
+        {
+            Log.LogWarning("Inventory hook target not found: " + targetType.Name + "." + methodName);
+            return 0;
+        }
+
+        try
+        {
+            object? harmonyMethod = Activator.CreateInstance(harmonyMethodType, new object[] { postfix });
+            if (harmonyMethod == null) return 0;
+            patchMethod.Invoke(_harmony, new object?[] { target, null, harmonyMethod, null, null });
+            Log.LogInfo("Hooked " + targetType.Name + "." + target);
+            return 1;
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not hook " + targetType.Name + "." + methodName + ": " +
+                exception.GetBaseException().Message);
+            return 0;
+        }
+    }
+
+    private static void InventoryMutationPostfix(object __instance)
+    {
+        _instance?.ScheduleInventorySnapshot();
+    }
+
+    private void ScheduleInventorySnapshot()
+    {
+        if (_network == null || _network.IsHost) return;
+        _inventoryDirty = true;
+        _nextInventorySnapshotTime = Time.unscaledTime + 0.15f;
+    }
+
+    private void ProcessInventorySnapshotSync()
+    {
+        if (_network == null) return;
+
+        bool connected = _network.IsConnected;
+        if (connected && !_inventoryConnectionWasActive && !_network.IsHost)
+            ScheduleInventorySnapshot();
+        _inventoryConnectionWasActive = connected;
+
+        if (!_inventoryDirty || !connected || _network.IsHost ||
+            Time.unscaledTime < _nextInventorySnapshotTime || _localPlayer == null)
+            return;
+
+        PlayerInventorySnapshot? snapshot = CaptureLocalInventorySnapshot();
+        if (snapshot == null) return;
+
+        _inventoryDirty = false;
+        _network.SendLocalPrivateInventorySnapshot(snapshot);
+    }
+
+    private PlayerInventorySnapshot? CaptureLocalInventorySnapshot()
+    {
+        Type? inventoryType = FindGameType("Inventory");
+        if (inventoryType == null) return null;
+
+        object? inventory = null;
+        try
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            MethodInfo? getter = inventoryType.GetMethod("Get", flags, null, Type.EmptyTypes, null);
+            if (getter != null) inventory = getter.Invoke(null, null);
+            if (inventory == null)
+                inventory = inventoryType.GetField("main", flags)?.GetValue(null);
+        }
+        catch (Exception exception)
+        {
+            Log.LogWarning("Could not access local inventory: " + exception.GetBaseException().Message);
+            return null;
+        }
+        if (inventory == null) return null;
+
+        object? container = GetMember(inventory, "container");
+        object? equipment = GetMember(inventory, "equipment");
+        if (container == null) return null;
+
+        int width = ReadPositiveInt(container, "sizeX", 6);
+        int height = ReadPositiveInt(container, "sizeY", 8);
+        if (width > PlayerInventorySnapshot.MaximumSlots) width = 8;
+        int equipmentOffset = Math.Min(63, Math.Max(48, width * height));
+
+        var stacks = new List<InventoryStack>(PlayerInventorySnapshot.MaximumStacks);
+        var occupiedSlots = new HashSet<int>();
+        AddInventoryContainerItems(container, stacks, occupiedSlots, width, 0, true);
+        if (equipment != null && stacks.Count < PlayerInventorySnapshot.MaximumStacks)
+            AddInventoryContainerItems(equipment, stacks, occupiedSlots, 1, equipmentOffset, false);
+
+        return new PlayerInventorySnapshot(++_inventorySnapshotSequence, stacks);
+    }
+
+    private static int ReadPositiveInt(object source, string memberName, int fallback)
+    {
+        try
+        {
+            int value = Convert.ToInt32(GetMember(source, memberName));
+            return value > 0 ? value : fallback;
+        }
+        catch { return fallback; }
+    }
+
+    private static void AddInventoryContainerItems(object source,
+        List<InventoryStack> stacks, HashSet<int> occupiedSlots,
+        int width, int slotOffset, bool useGridPosition)
+    {
+        IEnumerable? enumerable = source as IEnumerable;
+        if (enumerable == null) return;
+
+        int fallbackSlot = slotOffset;
+        foreach (object? item in enumerable)
+        {
+            if (item == null || stacks.Count >= PlayerInventorySnapshot.MaximumStacks)
+                continue;
+
+            string techType = Convert.ToString(GetMember(item, "techType")) ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(techType) || techType == "None")
+                continue;
+
+            int slot = -1;
+            if (useGridPosition)
+            {
+                try
+                {
+                    int x = Convert.ToInt32(GetMember(item, "x"));
+                    int y = Convert.ToInt32(GetMember(item, "y"));
+                    if (x >= 0 && x < width && y >= 0)
+                        slot = y * width + x;
+                }
+                catch { }
+            }
+
+            if (slot < 0 || slot >= PlayerInventorySnapshot.MaximumSlots ||
+                occupiedSlots.Contains(slot))
+            {
+                while (fallbackSlot < PlayerInventorySnapshot.MaximumSlots &&
+                    occupiedSlots.Contains(fallbackSlot))
+                    fallbackSlot++;
+                slot = fallbackSlot++;
+            }
+            if (slot < 0 || slot >= PlayerInventorySnapshot.MaximumSlots)
+                continue;
+
+            occupiedSlots.Add(slot);
+            stacks.Add(new InventoryStack(slot, techType, 1));
+        }
     }
 
     private static bool HasLiveMainMenuInstances()
