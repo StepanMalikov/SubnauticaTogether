@@ -440,6 +440,7 @@ public sealed class Plugin : BaseUnityPlugin
         EnableNativeUiInteraction(_nativeNetworkButton);
         foreach (Transform child in panel.transform)
             EnableNativeUiInteraction(child.gameObject);
+        EnsureNativeUiEventRouting(panel);
 
         Component? group = GetComponentByType(panel, FindGameType("MainMenuGroup"));
         object? groups = GetMember(rightSide, "groups");
@@ -564,6 +565,96 @@ public sealed class Plugin : BaseUnityPlugin
         {
             Log.LogWarning("Could not restore native UI interaction for " + root.name + ": " + exception.Message);
         }
+    }
+
+    /// <summary>
+    /// The right-side menu is rendered on the game's existing canvas. A cloned
+    /// panel can still be visible while being impossible to click if its canvas
+    /// has no GraphicRaycaster or the menu EventSystem has no active input module.
+    /// Restore only missing pieces; never create a second EventSystem.
+    /// </summary>
+    private static void EnsureNativeUiEventRouting(GameObject panel)
+    {
+        Type? canvasType = FindGameType("UnityEngine.Canvas");
+        Type? raycasterType = FindGameType("UnityEngine.UI.GraphicRaycaster");
+        Transform? cursor = panel.transform;
+        Component? canvas = null;
+
+        while (cursor != null && canvas == null)
+        {
+            canvas = GetComponentByType(cursor.gameObject, canvasType);
+            cursor = cursor.parent;
+        }
+
+        if (canvas == null)
+        {
+            Log.LogWarning("Native multiplayer panel has no parent Canvas; pointer hit-testing cannot work.");
+        }
+        else if (raycasterType != null)
+        {
+            Component? raycaster = GetComponentByType(canvas.gameObject, raycasterType);
+            if (raycaster == null)
+            {
+                try
+                {
+                    MethodInfo? addComponent = typeof(GameObject).GetMethod("AddComponent", new[] { typeof(Type) });
+                    raycaster = addComponent?.Invoke(canvas.gameObject, new object[] { raycasterType }) as Component;
+                    Log.LogInfo(raycaster != null
+                        ? "Added missing GraphicRaycaster to the native menu Canvas."
+                        : "Could not add GraphicRaycaster to the native menu Canvas.");
+                }
+                catch (Exception exception)
+                {
+                    Log.LogWarning("Could not restore native menu GraphicRaycaster: " + exception.Message);
+                }
+            }
+            if (raycaster != null) SetMember(raycaster, "enabled", true);
+        }
+
+        Type? eventSystemType = FindGameType("UnityEngine.EventSystems.EventSystem");
+        object? eventSystem = eventSystemType?.GetProperty("current",
+            BindingFlags.Public | BindingFlags.Static)?.GetValue(null, null);
+        Component? eventSystemComponent = eventSystem as Component;
+        if (eventSystemComponent == null)
+        {
+            Log.LogWarning("No active Unity EventSystem was found for native multiplayer menu pointer input.");
+            return;
+        }
+
+        Type? inputModuleType = FindGameType("UnityEngine.EventSystems.BaseInputModule");
+        Component[] inputModules = inputModuleType == null
+            ? Array.Empty<Component>()
+            : GetComponentsInChildren(eventSystemComponent.gameObject, inputModuleType);
+        bool hasEnabledInputModule = inputModules.Any(module =>
+            module != null && Convert.ToBoolean(GetMember(module, "enabled")) &&
+            Convert.ToBoolean(module.GetType().GetMethod("IsActive", Type.EmptyTypes)?.Invoke(module, null) ?? true));
+
+        if (!hasEnabledInputModule)
+        {
+            Type? standaloneModuleType = FindGameType("UnityEngine.EventSystems.StandaloneInputModule");
+            if (standaloneModuleType != null)
+            {
+                try
+                {
+                    MethodInfo? addComponent = typeof(GameObject).GetMethod("AddComponent", new[] { typeof(Type) });
+                    Component? module = addComponent?.Invoke(eventSystemComponent.gameObject,
+                        new object[] { standaloneModuleType }) as Component;
+                    if (module != null)
+                    {
+                        SetMember(module, "enabled", true);
+                        Log.LogInfo("Added StandaloneInputModule to the existing main-menu EventSystem.");
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Log.LogWarning("Could not restore native menu input module: " + exception.Message);
+                }
+            }
+        }
+
+        Log.LogInfo("Native menu pointer routing check: Canvas=" + canvas?.gameObject.name +
+            ", EventSystem=" + eventSystemComponent.gameObject.name +
+            ", active input module=" + hasEnabledInputModule + ".");
     }
 
     private static Component[] GetComponentsInChildren(GameObject root, Type type)
