@@ -54,6 +54,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Host scans real Pickupable components and assigns stable network IDs by host-side Unity instance identity
 - [x] Clients intercept world-item clicks, ask the host to validate item identity and a 5 m range, then invoke the native pickup handler only after approval
 - [x] Host removes the approved world item and broadcasts its despawn; item markers are included in the shared map
+- [x] Other clients remove the matching local world-item replica after the host-authoritative despawn
 - [ ] Verify approved pickup, inventory-full rejection and duplicate-click races in a live two-client game
 - [ ] Hook inventory actions and private inventory snapshots into Subnautica Inventory / ItemsContainer APIs
 - [ ] Synchronize equipment, quick slots, containers, item drop/use/move and stack rules
