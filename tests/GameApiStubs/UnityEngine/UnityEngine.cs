@@ -47,7 +47,24 @@ namespace UnityEngine
         public static GameObject CreatePrimitive(PrimitiveType type) => new GameObject();
         public T GetComponent<T>() where T : Component, new() => new T();
     }
-    public class Animator : Behaviour { public void SetFloat(string name, float value) { } }
+    public enum AnimatorControllerParameterType { Float, Int, Bool, Trigger }
+    public sealed class AnimatorControllerParameter
+    {
+        public int nameHash { get; set; }
+        public string name { get; set; } = string.Empty;
+        public AnimatorControllerParameterType type { get; set; }
+    }
+    public class Animator : Behaviour
+    {
+        public AnimatorControllerParameter[] parameters { get; set; } = Array.Empty<AnimatorControllerParameter>();
+        public void SetFloat(string name, float value) { }
+        public void SetFloat(int id, float value) { }
+        public float GetFloat(int id) => 0f;
+        public void SetInteger(int id, int value) { }
+        public int GetInteger(int id) => 0;
+        public void SetBool(int id, bool value) { }
+        public bool GetBool(int id) => false;
+    }
     public class Collider : Behaviour { }
     public class Rigidbody : Component { public bool isKinematic { get; set; } }
     public class Renderer : Component { public Material material { get; } = new Material(); }
