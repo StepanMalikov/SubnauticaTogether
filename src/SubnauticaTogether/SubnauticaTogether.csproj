@@ -44,7 +44,7 @@
     <Error Condition="!Exists('$(ManagedDir)\UnityEngine.PhysicsModule.dll')" Text="UnityEngine.PhysicsModule.dll not found. This game build may use an unsupported Unity layout." />
   </Target>
 
-  <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(GameDir)' != '' and Exists('$(BepInExDir)\plugins')">
+  <Target Name="CopyPluginToGame" AfterTargets="Build" Condition="'$(GameDir)' != '' and Exists('$(BepInExDir)\core\BepInEx.dll')">
     <MakeDir Directories="$(BepInExDir)\plugins\SubnauticaTogether" />
     <Copy SourceFiles="$(TargetPath);$(TargetDir)SubnauticaTogether.Network.dll;$(TargetDir)LiteNetLib.dll" DestinationFolder="$(BepInExDir)\plugins\SubnauticaTogether" />
   </Target>
