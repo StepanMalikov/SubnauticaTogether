@@ -1,23 +1,9 @@
 # Game build compatibility
 
-Subnautica Together does not use Steamworks, Epic Online Services, platform matchmaking, or store-specific authentication. Its lobby transport is direct IP over UDP, so the network layer is platform-independent.
+Subnautica Together uses direct IP over UDP and does not depend on Steamworks or Epic Online Services.
 
-## Supported installation types
+Different releases or repacks may contain different Unity versions, managed assemblies, BepInEx compatibility, and gameplay APIs. The mod does not bypass DRM or license checks.
 
-The project aims to support Steam, Epic Games, and standalone installations, including legally obtained DRM-free copies. Each player must have a working copy of Subnautica and install the mod separately. The mod does not bypass DRM, modify license checks, or provide game files.
+The 0.3 prototype discovers game types named `Beacon` and `Creature` through reflection. Those names and the Unity object lookup must be verified against each target game build. CI compiles against test-only API stubs; it does not prove that the plugin works inside the game.
 
-## Why builds can still differ
-
-Different game releases or repacks may contain different Unity engine versions, managed game assemblies, BepInEx compatibility, and Subnautica gameplay APIs.
-
-## Compatibility strategy
-
-1. Keep the network protocol independent of game APIs.
-2. Detect and log the Unity version and available game assemblies at startup.
-3. Keep game integration behind small adapter classes.
-4. Test each supported game build before declaring it compatible.
-5. Reject incompatible network protocol versions with a readable message.
-
-## Current status
-
-The 0.1 prototype has platform-independent UDP lobby code, but it has not yet been compiled and tested against multiple Subnautica distributions. The compatibility goal is not a verified compatibility claim yet.
+Players need compatible game builds and matching mod versions. The current shared map is a local radar of nearby markers and creature sightings, not a full shared PDA map. Creature data is positional only; the remote visuals are markers, not functioning creatures.
