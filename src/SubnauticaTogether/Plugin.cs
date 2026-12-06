@@ -447,7 +447,7 @@ public sealed class Plugin : BaseUnityPlugin
         Log.LogInfo("Inserted native multiplayer button. Its settings open in Subnautica's built-in right-side panel.");
     }
 
-    private GameObject? CreateRightSideInput(GameObject template, Transform parent,
+    private object? CreateRightSideInput(GameObject template, Transform parent,
         string name, string placeholderText, Vector3 position)
     {
         GameObject clone = UnityEngine.Object.Instantiate(template);
@@ -471,7 +471,7 @@ public sealed class Plugin : BaseUnityPlugin
             Component? translation = GetComponentByType(placeholder.gameObject, FindGameType("TranslationLiveUpdate"));
             if (translation != null) Destroy(translation);
         }
-        return clone;
+        return input;
     }
 
     private GameObject CreateRightSideLabel(GameObject template, Transform parent,
