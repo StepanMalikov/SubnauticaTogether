@@ -501,7 +501,15 @@ public sealed class Plugin : BaseUnityPlugin
             if (rect != null) SetMember(rect, "sizeDelta", new Vector2(220f, 42f));
         }
         SetNativeButtonText(row, label);
-        BindNativeButton(row, callback);
+
+        // The NewGame template is a layout row. Its clickable Unity Button is
+        // on the nested NewGameButton object, not necessarily on the row root.
+        // Bind to that exact control so the visible button receives our listener.
+        GameObject clickTarget = button != null ? button.gameObject : row;
+        BindNativeButton(clickTarget, callback);
+        Log.LogInfo("Created native multiplayer control " + name +
+            "; click target=" + clickTarget.name +
+            "; callback=" + callback.Method.Name);
         return row;
     }
 
@@ -712,10 +720,24 @@ public sealed class Plugin : BaseUnityPlugin
     private void BindNativeButton(GameObject buttonObject, Action? callback)
     {
         Type? buttonType = FindGameType("UnityEngine.UI.Button");
-        Component? button = GetComponentByType(buttonObject, buttonType) ?? GetComponentsInChildren(buttonObject, buttonType!).FirstOrDefault();
-        if (button == null) return;
+        if (buttonType == null)
+        {
+            Log.LogWarning("Cannot bind " + buttonObject.name + ": UnityEngine.UI.Button type was not found.");
+            return;
+        }
+        Component? button = GetComponentByType(buttonObject, buttonType) ??
+            GetComponentsInChildren(buttonObject, buttonType).FirstOrDefault();
+        if (button == null)
+        {
+            Log.LogWarning("Cannot bind " + buttonObject.name + ": no Button component on click target.");
+            return;
+        }
         object? clickEvent = GetMember(button, "onClick");
-        if (clickEvent == null) return;
+        if (clickEvent == null)
+        {
+            Log.LogWarning("Cannot bind " + buttonObject.name + ": Button.onClick event was null.");
+            return;
+        }
         try
         {
             // Replace the cloned Play button's UnityEvent entirely. RemoveAllListeners
@@ -739,6 +761,7 @@ public sealed class Plugin : BaseUnityPlugin
             if (addListener == null || delegateType == null) return;
             Delegate listener = Delegate.CreateDelegate(delegateType, callback.Target, callback.Method);
             addListener.Invoke(clickEvent, new object[] { listener });
+            Log.LogInfo("Bound click listener to " + buttonObject.name + ".");
         }
         catch (Exception exception)
         {
