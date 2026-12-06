@@ -269,7 +269,7 @@ public sealed class LobbyNetwork : IDisposable
     /// <summary>Host publishes its creature sightings and the combined beacon list.</summary>
     public void BroadcastWorldSnapshot(IReadOnlyList<WorldObjectSnapshot> hostObjects)
     {
-        if (!_isHost || _manager == null || _manager.ConnectedPeersCount == 0)
+        if (!_isHost || _manager == null)
             return;
 
         var combined = new List<WorldObjectSnapshot>();
@@ -277,6 +277,8 @@ public sealed class LobbyNetwork : IDisposable
         foreach (List<WorldObjectSnapshot> markers in _remoteWorldSightings.Values)
             AddBounded(combined, markers);
         WorldSnapshotReceived?.Invoke(combined);
+        if (_manager.ConnectedPeersCount == 0)
+            return;
         var writer = new NetDataWriter();
         writer.Put(PacketWorldSnapshot);
         WriteWorldObjects(writer, combined, null);
