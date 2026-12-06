@@ -28,6 +28,9 @@ The mod does not require Steam or Epic client APIs. It is designed to use direct
 
 Different game builds may still expose different Unity/game assemblies. See [COMPATIBILITY.md](COMPATIBILITY.md).
 
+## Build checks
+GitHub Actions automatically restores and compiles the platform-independent network assembly on pushes and pull requests. The game plugin still requires local Subnautica and BepInEx assemblies, so its full build is performed on a machine with the game installed.
+
 ## Current prototype limitations
 - The lobby uses UDP port 27015.
 - Direct IP connectivity is intended for the first test. Internet connections may require router port forwarding or a VPN/LAN overlay.
