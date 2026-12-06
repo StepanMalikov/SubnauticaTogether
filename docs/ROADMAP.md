@@ -44,13 +44,17 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 
 ## Milestone 0.5 - shared world
 - [x] Host-side nearby creature identity and lifecycle tracker (loaded host-side objects only)
-- [ ] Synchronize inventory and interactable object state
+- [x] Add bounded private per-peer inventory snapshot transport and inventory-action intent packets
+- [x] Add host-validated world-item pickup request/result transport with owner-only grant delivery
+- [ ] Hook inventory actions and pickup grants into Subnautica Inventory / ItemsContainer / Pickupable APIs
+- [ ] Synchronize equipment, quick slots, containers, item drop/use/move and stack rules
+- [ ] Persist private inventory snapshots against stable player identities across disconnects/restarts
 - [ ] Shared construction and base modules
 - [ ] Seamoth, Prawn Suit and Cyclops synchronization
 - [ ] Shared save lifecycle
 - [ ] Story, time, weather, resources and persistence
 
-See [ENTITY_REPLICATION.md](ENTITY_REPLICATION.md) for the protocol contract and explicit implementation gaps.
+See [ENTITY_REPLICATION.md](ENTITY_REPLICATION.md) for the protocol contract and explicit implementation gaps. See [PLAYER_INVENTORY.md](PLAYER_INVENTORY.md) for the private inventory ownership model, implemented transport and remaining game-side work.
 
 ## Networking rules
 - The host is authoritative for tracked nearby creature lifecycle states and shared beacon sightings; creature AI is not synchronized yet.
