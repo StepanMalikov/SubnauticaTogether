@@ -162,6 +162,8 @@ bool secondClientReceivedPickupRejected = false;
 bool secondClientPickupEntitySpawned = false;
 bool secondPickupRequestSent = false;
 bool inventoryActionSent = false;
+bool invalidInventoryActionSent = false;
+int acceptedInventoryActionCount = 0;
 
 host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
 host.RemotePrivateInventorySnapshotReceived += (peerId, snapshot) =>
@@ -336,8 +338,12 @@ host.EntityInteractionRequested += (peerId, request) =>
 host.InventoryActionRequested += (peerId, request) =>
 {
     if (peerId >= 0 && request.Action == InventoryAction.Move &&
-        request.Slot == 0 && request.TargetSlot == 4)
+        request.Slot == 0 && request.TargetSlot == 4 &&
+        request.TechType == "Titanium" && request.Amount == 3)
+    {
+        acceptedInventoryActionCount++;
         host.PublishPrivateInventorySnapshot(peerId, inventory);
+    }
 };
 
 host.ClientWorldSightingsReceived += (ownerId, sightings) =>
@@ -449,6 +455,14 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         client.SendInventoryActionRequest(new InventoryActionRequest(
             InventoryAction.Move, 0, 4, "Titanium", 3));
         inventoryActionSent = true;
+    }
+
+    if (clientReceivedPrivateInventory && !invalidInventoryActionSent)
+    {
+        // Slot 6 contains Copper, not Titanium: host must discard this forged intent.
+        client.SendInventoryActionRequest(new InventoryActionRequest(
+            InventoryAction.Drop, 6, -1, "Titanium", 1));
+        invalidInventoryActionSent = true;
     }
 
     if (clientConnected && !pickupEntityPublished)
@@ -588,6 +602,12 @@ if (!hostStoredClientPrivateInventory)
 {
     Console.Error.WriteLine("Host did not receive and store the client's owner-only inventory snapshot.");
     return 23;
+}
+
+if (acceptedInventoryActionCount != 1 || !invalidInventoryActionSent)
+{
+    Console.Error.WriteLine("Host did not enforce owner snapshot slot/TechType validation for inventory actions.");
+    return 32;
 }
 
 if (clientPeerId < 0 || !host.CanPeerReceivePickup(clientPeerId))
