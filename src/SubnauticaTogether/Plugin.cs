@@ -44,12 +44,6 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.F6))
-        {
-            _windowOpen = !_windowOpen;
-            Log.LogInfo($"Multiplayer window toggled: {_windowOpen}");
-        }
-
         _network?.PollEvents();
 
         if (_localPlayer == null && Time.unscaledTime >= _nextPlayerLookup)
@@ -141,6 +135,14 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnGUI()
     {
+        Event currentEvent = Event.current;
+        if (currentEvent.type == EventType.KeyDown && currentEvent.keyCode == KeyCode.F6)
+        {
+            _windowOpen = !_windowOpen;
+            currentEvent.Use();
+            Log.LogInfo($"Multiplayer window toggled: {_windowOpen}");
+        }
+
         if (!_guiLogged)
         {
             _guiLogged = true;
