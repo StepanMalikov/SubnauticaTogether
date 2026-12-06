@@ -364,8 +364,7 @@ public sealed class Plugin : BaseUnityPlugin
         Transform rightRoot = rightSide.transform;
         Transform? savedGames = rightRoot.Find("SavedGames");
         Transform? inputTemplate = rightRoot.Find("Home/EmailBox/InputField");
-        Transform? rowTemplate = savedGames?.Find("Scroll View/Viewport/SavedGameAreaContent/NewGame");
-        if (savedGames == null || inputTemplate == null || rowTemplate == null)
+        if (savedGames == null || inputTemplate == null)
         {
             Log.LogWarning("Native menu injection failed: SavedGames or the native text-input template was not found.");
             return;
@@ -411,9 +410,12 @@ public sealed class Plugin : BaseUnityPlugin
         Transform? header = panel.transform.Find("Header");
         if (header != null) SetNativeButtonText(header.gameObject, "СЕТЕВАЯ ИГРА");
 
-        GameObject row = rowTemplate.gameObject;
+        // Use the original main-menu Play button as the button template.
+        // The NewGame row lives inside SavedGames' ScrollRect/Viewport and
+        // inherits its disabled raycast/layout state when moved into a new panel.
+        // A cloned primary menu button keeps the game's known-working UI hit target.
         Type? textType = FindGameType("TMPro.TextMeshProUGUI") ?? FindGameType("TMPro.TMP_Text");
-        Component? rowText = textType == null ? null : GetComponentsInChildren(row, textType).FirstOrDefault();
+        Component? rowText = textType == null ? null : GetComponentsInChildren(playButton.gameObject, textType).FirstOrDefault();
         GameObject? textTemplate = rowText?.gameObject;
 
         _nativeIpInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
@@ -421,9 +423,9 @@ public sealed class Plugin : BaseUnityPlugin
         _nativeRoomInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
             "ST_RoomCodeInput", "КОД КОМНАТЫ", new Vector3(-160f, 195f, 0f));
 
-        CreateRightSideButton(row, panel.transform, "ST_CreateServer",
+        CreateRightSideButton(playButton.gameObject, panel.transform, "ST_CreateServer",
             "СОЗДАТЬ СЕРВЕР", StartHostFromNativeMenu, new Vector3(-200f, 115f, 0f));
-        CreateRightSideButton(row, panel.transform, "ST_JoinServer",
+        CreateRightSideButton(playButton.gameObject, panel.transform, "ST_JoinServer",
             "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, new Vector3(-200f, 55f, 0f));
         _nativeRightStatus = textTemplate == null ? null :
             CreateRightSideLabel(textTemplate, panel.transform, "ST_NetworkStatus", _status,
@@ -490,27 +492,23 @@ public sealed class Plugin : BaseUnityPlugin
     private GameObject CreateRightSideButton(GameObject template, Transform parent,
         string name, string label, Action callback, Vector3 position)
     {
-        GameObject row = UnityEngine.Object.Instantiate(template);
-        row.name = name;
-        SetParent(row.transform, parent);
-        row.transform.localPosition = position;
-        Transform? button = row.transform.Find("NewGameButton");
-        if (button != null)
-        {
-            Component? rect = GetComponentByType(button.gameObject, FindGameType("UnityEngine.RectTransform"));
-            if (rect != null) SetMember(rect, "sizeDelta", new Vector2(220f, 42f));
-        }
-        SetNativeButtonText(row, label);
+        GameObject button = UnityEngine.Object.Instantiate(template);
+        button.name = name;
+        SetParent(button.transform, parent);
+        button.transform.localPosition = position;
+        Component? rect = GetComponentByType(button, FindGameType("UnityEngine.RectTransform"));
+        if (rect != null) SetMember(rect, "sizeDelta", new Vector2(320f, 52f));
+        SetNativeButtonText(button, label);
 
-        // The NewGame template is a layout row. Its clickable Unity Button is
-        // on the nested NewGameButton object, not necessarily on the row root.
-        // Bind to that exact control so the visible button receives our listener.
-        GameObject clickTarget = button != null ? button.gameObject : row;
-        BindNativeButton(clickTarget, callback);
+        // This is a clone of the actual working primary menu button, not a
+        // SavedGames/NewGame row nested under a ScrollRect viewport.
+        // Keep it active and bind the Button component on its root object.
+        BindNativeButton(button, callback);
+        button.SetActive(true);
         Log.LogInfo("Created native multiplayer control " + name +
-            "; click target=" + clickTarget.name +
+            "; click target=" + button.name +
             "; callback=" + callback.Method.Name);
-        return row;
+        return button;
     }
 
     private static Component[] GetComponentsInChildren(GameObject root, Type type)
