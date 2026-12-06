@@ -14,6 +14,9 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Estimate and relay player velocity
 - [x] Replace capsule creation with an attempt to clone the original player body hierarchy
 - [x] Feed basic locomotion speed/axis floats into remote Animator
+- [x] Disable copied body gameplay scripts and colliders; freeze cloned rigidbodies
+- [x] Remove remote avatars on peer departure and clear visuals when host connection is lost
+- [x] Test disconnect notifications in host/client smoke test
 - [ ] Verify body clone hierarchy and visible model in a live game
 - [ ] Synchronize underwater/swim state, aiming and tool animations
 
