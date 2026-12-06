@@ -54,9 +54,12 @@ Implemented in the network assembly:
 - Host-side entity snapshot replay to late joiners
 - Network smoke-test coverage for spawn-state delivery, interaction requests and player velocity relay
 - Player pose packets now include estimated velocity; remote Animator receives `move_speed` and `move_speed_x/y/z` values
+- Cloned remote body disables colliders, makes rigidbodies kinematic, and disables copied MonoBehaviours except Animator to avoid local-player scripts controlling the remote visual
+- Host removes a departed peer's avatar; clients clear session visuals and report loss of host connection
 
 Not implemented:
 - Runtime-verified creation and lifecycle of original Subnautica player models
+- Verify copied player-body scripts and physics behavior against the actual game
 - Full Animator/controller replication (only basic locomotion speed/axis floats are currently driven from estimated velocity)
 - Actual creature AI/state synchronization
 - Inventory, building, vehicle, save or story synchronization
