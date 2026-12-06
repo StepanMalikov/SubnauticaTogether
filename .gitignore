@@ -1,0 +1,18 @@
+# Visual Studio / .NET
+.vs/
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.cache
+*.pdb
+*.dll
+*.zip
+
+# Build output
+artifacts/
+publish/
+
+# Local game paths and settings
+Directory.Build.props
+*.local.props
