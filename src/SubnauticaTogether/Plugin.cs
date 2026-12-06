@@ -76,8 +76,12 @@ public sealed class Plugin : BaseUnityPlugin
         if (_network != null && _localPlayer != null && Time.unscaledTime >= _nextMapMarkerSend)
         {
             if (!_network.IsHost)
-                _network.SendClientMapMarkers(ScanWorldObjects("Beacon", WorldObjectKind.Beacon, 96, 500f));
-            _nextMapMarkerSend = Time.unscaledTime + 5f;
+            {
+                List<WorldObjectSnapshot> sightings = ScanWorldObjects("Beacon", WorldObjectKind.Beacon, 96, 500f);
+                sightings.AddRange(ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f));
+                _network.SendClientWorldSightings(sightings);
+            }
+            _nextMapMarkerSend = Time.unscaledTime + 2f;
         }
 
         if (_network != null && _network.IsHost && _localPlayer != null && Time.unscaledTime >= _nextWorldSync)
@@ -147,6 +151,8 @@ public sealed class Plugin : BaseUnityPlugin
             string key = item.OwnerId + ":" + item.ObjectId;
             seen.Add(key);
             _latestWorldSnapshot.Add(item);
+
+            if (_network?.IsHost == true && item.OwnerId == -1) continue;
 
             if (!_remoteWorldMarkers.TryGetValue(key, out RemoteWorldMarker? marker))
             {
