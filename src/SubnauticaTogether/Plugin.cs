@@ -10,7 +10,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.stepan.subnauticatogether";
     public const string PluginName = "Subnautica Together";
-    public const string PluginVersion = "0.1.0";
+    public const string PluginVersion = "0.1.1";
 
     internal static ManualLogSource Log = null!;
     private LobbyNetwork? _network;
@@ -22,7 +22,7 @@ public sealed class Plugin : BaseUnityPlugin
     {
         Log = Logger;
         _network = new LobbyNetwork();
-        _network.StatusChanged += message => _status = message;
+        _network.StatusChanged += message => { _status = message; Log.LogInfo(message); };
         Log.LogInfo($"{PluginName} {PluginVersion} loaded. Multiplayer prototype initialized.");
     }
 
