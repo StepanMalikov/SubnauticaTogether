@@ -1,0 +1,80 @@
+name: Package Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/private-player-inventory
+    paths:
+      - "src/**"
+      - "installer/**"
+      - ".github/workflows/package-installer.yml"
+      - "SubnauticaTogether.sln"
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore solution
+        run: dotnet restore .\SubnauticaTogether.sln
+
+      - name: Build plugin against compile-only game API stubs
+        run: dotnet build .\src\SubnauticaTogether\SubnauticaTogether.csproj --configuration Release --no-restore -p:UseGameStubs=true
+
+      - name: Verify plugin payload
+        shell: pwsh
+        run: |
+          $out = ".\src\SubnauticaTogether\bin\Release\netstandard2.0"
+          $required = @("SubnauticaTogether.dll", "SubnauticaTogether.Network.dll", "LiteNetLib.dll")
+          foreach ($file in $required) {
+            $path = Join-Path $out $file
+            if (!(Test-Path $path)) { throw "Missing plugin file: $path" }
+            if ((Get-Item $path).Length -lt 1024) { throw "Plugin file is unexpectedly small: $path" }
+          }
+          New-Item -ItemType Directory -Force -Path ".\artifacts\mod" | Out-Null
+          foreach ($file in $required) { Copy-Item (Join-Path $out $file) ".\artifacts\mod\" }
+          Compress-Archive -Path ".\artifacts\mod\*" -DestinationPath ".\artifacts\SubnauticaTogether-Mod.zip" -Force
+
+      - name: Publish standalone installer
+        run: dotnet publish .\installer\SubnauticaTogetherSetup.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o .\artifacts\setup
+
+      - name: Verify installer
+        shell: pwsh
+        run: |
+          $exe = ".\artifacts\setup\SubnauticaTogetherSetup.exe"
+          if (!(Test-Path $exe)) { throw "Installer EXE was not produced." }
+          if ((Get-Item $exe).Length -lt 1MB) { throw "Installer EXE is unexpectedly small." }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SubnauticaTogether-Windows-Installer
+          path: |
+            artifacts/setup/SubnauticaTogetherSetup.exe
+            artifacts/SubnauticaTogether-Mod.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish latest installer release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: setup-latest
+          name: Subnautica Together — Windows Setup
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: |
+            artifacts/setup/SubnauticaTogetherSetup.exe
+            artifacts/SubnauticaTogether-Mod.zip
