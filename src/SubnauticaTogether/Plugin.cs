@@ -2259,16 +2259,44 @@ public sealed class Plugin : BaseUnityPlugin
             yield break;
         }
 
-        yield return prefabTask;
+        // CraftData builds differ: some return Task<GameObject>, others expose
+        // an AsyncOperation-style isDone/Result pair. Yielding a Task object itself
+        // does not wait for completion in Unity, so poll its completion explicitly.
+        bool completionPropertyFound = false;
+        while (true)
+        {
+            object? completedValue = GetMember(prefabTask, "IsCompleted");
+            if (completedValue == null) completedValue = GetMember(prefabTask, "isDone");
+            if (completedValue == null) completedValue = GetMember(prefabTask, "IsDone");
+            if (completedValue != null)
+            {
+                completionPropertyFound = true;
+                if (Convert.ToBoolean(completedValue)) break;
+                yield return null;
+                continue;
+            }
+
+            // Unknown awaitable: give the engine one frame before inspecting result.
+            if (!completionPropertyFound) yield return null;
+            break;
+        }
 
         GameObject? prefab = null;
         try
         {
+            object? resultObject = GetMember(prefabTask, "Result");
+            if (resultObject == null) resultObject = GetMember(prefabTask, "result");
+            prefab = resultObject as GameObject;
+
             MethodInfo? getResult = prefabTask.GetType().GetMethod("GetResult",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                 null, Type.EmptyTypes, null);
-            if (getResult != null)
+            if (prefab == null && getResult != null)
                 prefab = getResult.Invoke(prefabTask, null) as GameObject;
+
+            object? faulted = GetMember(prefabTask, "IsFaulted");
+            if (faulted != null && Convert.ToBoolean(faulted))
+                throw new InvalidOperationException("The asynchronous prefab task failed.");
             if (prefab == null)
                 throw new InvalidOperationException("The asynchronous prefab task returned no GameObject.");
         }
