@@ -1,4 +1,6 @@
 using System;
+using System.Net;
+using System.Net.Sockets;
 using LiteNetLib;
 using LiteNetLib.Utils;
 
@@ -130,24 +132,35 @@ public sealed class LobbyNetwork : IDisposable
         ? 1 + (_manager?.ConnectedPeersCount ?? 0)
         : (_manager?.ConnectedPeersCount ?? 0);
 
-    public void StartHost()
+    public bool StartHost(string bindAddress)
     {
         Stop();
+
+        if (!IPAddress.TryParse(bindAddress, out IPAddress? localAddress) ||
+            localAddress.AddressFamily != AddressFamily.InterNetwork)
+        {
+            SetStatus("Select a valid local IPv4 address.");
+            return false;
+        }
+
         _manager = new NetManager(_listener)
         {
             AutoRecycle = true,
-            UpdateTime = 15
+            UpdateTime = 15,
+            IPv6Enabled = false
         };
 
-        if (!_manager.Start(DefaultPort))
+        if (!_manager.Start(localAddress, IPAddress.IPv6Any, DefaultPort))
         {
-            SetStatus($"Could not open UDP port {DefaultPort}.");
-            return;
+            _manager = null;
+            SetStatus($"Could not host on {localAddress}:{DefaultPort}. Refresh the IP list and choose an active adapter.");
+            return false;
         }
 
         _isHost = true;
         RoomCode = Guid.NewGuid().ToString("N").Substring(0, 8);
-        SetStatus($"Room created. Code: {RoomCode}. Share your IP; UDP port {DefaultPort}. (1/3)");
+        SetStatus($"Room created on {localAddress}:{DefaultPort}. Share this IP and room code. (1/3)");
+        return true;
     }
 
     public void StartClient(string address, string roomCode)
