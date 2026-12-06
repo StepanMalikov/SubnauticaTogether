@@ -884,6 +884,14 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void RemoveLocalPickupableReplica(ReplicatedEntityState state)
     {
+        if (_replicatedPickupables.TryGetValue(state.NetworkId, out Component? replica))
+        {
+            _replicatedPickupables.Remove(state.NetworkId);
+            _spawnedPickupableReplicas.Remove(state.NetworkId);
+            if (replica != null) UnityEngine.Object.Destroy(replica.gameObject);
+            return;
+        }
+
         Type? pickupableType = FindGameType("Pickupable");
         if (pickupableType == null) return;
         UnityEngine.Object[] found;
@@ -1005,6 +1013,8 @@ public sealed class Plugin : BaseUnityPlugin
 
             _executingApprovedPickup = true;
             onHandClick.Invoke(pending.Pickupable, pending.Arguments);
+            _replicatedPickupables.Remove(pending.NetworkId);
+            _spawnedPickupableReplicas.Remove(pending.NetworkId);
             _status = "Предмет подобран";
         }
         catch (Exception exception)
@@ -2574,6 +2584,15 @@ public sealed class Plugin : BaseUnityPlugin
         foreach (RemoteWorldMarker marker in _remoteWorldMarkers.Values)
             if (marker.Transform != null) Destroy(marker.Transform.gameObject);
         _remoteWorldMarkers.Clear();
+
+        foreach (ulong networkId in _spawnedPickupableReplicas)
+            if (_replicatedPickupables.TryGetValue(networkId, out Component? pickupable) &&
+                pickupable != null)
+                UnityEngine.Object.Destroy(pickupable.gameObject);
+        _spawnedPickupableReplicas.Clear();
+        _replicatedPickupables.Clear();
+        _hostPickupables.Clear();
+        _pendingPickupableReplicaSpawns.Clear();
         _latestWorldSnapshot.Clear();
         _latestBeaconSnapshot.Clear();
         _replicatedWorldEntities.Clear();
