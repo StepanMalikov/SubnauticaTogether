@@ -47,6 +47,7 @@ if (worldDespawns.Count != 1 ||
 
 using var host = new LobbyNetwork();
 using var client = new LobbyNetwork();
+using var secondClient = new LobbyNetwork();
 
 bool clientConnected = false;
 bool hostReceivedClientPose = false;
@@ -65,6 +66,11 @@ bool pickupRequestSent = false;
 bool hostObservedPeerDeparture = false;
 bool secondClientConnected = false;
 bool secondClientObservedHostLoss = false;
+bool clientReceivedPrivateInventory = false;
+bool secondClientReceivedPrivateInventory = false;
+bool secondClientReceivedPickupGrant = false;
+bool secondClientReceivedPickupDespawn = false;
+bool inventoryActionSent = false;
 
 host.RemotePlayerLeft += id => { if (id >= 0) hostObservedPeerDeparture = true; };
 
@@ -100,6 +106,29 @@ client.RemotePoseReceived += (id, x, y, z, yaw) =>
         Math.Abs(y - 20f) < 0.01f && Math.Abs(z - 30f) < 0.01f &&
         Math.Abs(yaw - 90f) < 0.01f)
         clientReceivedHostPose = true;
+};
+
+secondClient.StatusChanged += message =>
+{
+    if (message.StartsWith("Connected to host.", StringComparison.Ordinal))
+        secondClientConnected = true;
+};
+secondClient.ConnectionLost += () => secondClientObservedHostLoss = true;
+secondClient.PrivateInventorySnapshotReceived += _ => secondClientReceivedPrivateInventory = true;
+secondClient.WorldPickupResultReceived += _ => secondClientReceivedPickupGrant = true;
+secondClient.EntityStateReceived += state =>
+{
+    if (state.NetworkId == 0x1122334455667788UL &&
+        state.Kind == ReplicatedEntityKind.Item &&
+        state.Operation == ReplicatedEntityOperation.Despawn)
+        secondClientReceivedPickupDespawn = true;
+};
+
+client.PrivateInventorySnapshotReceived += snapshot =>
+{
+    if (snapshot.Sequence == inventory.Sequence && snapshot.Stacks.Count == 2 &&
+        snapshot.Stacks[0].TechType == "Titanium" && snapshot.Stacks[1].TechType == "Copper")
+        clientReceivedPrivateInventory = true;
 };
 
 client.EntityStateReceived += state =>
@@ -144,6 +173,13 @@ host.EntityInteractionRequested += (peerId, request) =>
         hostReceivedInteractionRequest = true;
 };
 
+host.InventoryActionRequested += (peerId, request) =>
+{
+    if (peerId >= 0 && request.Action == InventoryAction.Move &&
+        request.Slot == 0 && request.TargetSlot == 4)
+        host.PublishPrivateInventorySnapshot(peerId, inventory);
+};
+
 host.ClientWorldSightingsReceived += (ownerId, sightings) =>
 {
     if (ownerId < 0) return;
@@ -176,6 +212,7 @@ if (string.IsNullOrWhiteSpace(host.RoomCode))
 }
 
 client.StartClient("127.0.0.1", host.RoomCode);
+secondClient.StartClient("127.0.0.1", host.RoomCode);
 var timer = Stopwatch.StartNew();
 bool clientPoseSent = false;
 bool hostPoseSent = false;
@@ -189,6 +226,7 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
 {
     host.PollEvents();
     client.PollEvents();
+    secondClient.PollEvents();
 
     if (clientConnected && !entityStateSent)
     {
@@ -196,6 +234,13 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
             0xAABBCCDDUL, ReplicatedEntityKind.Creature, ReplicatedEntityOperation.Spawn, 1,
             1f, 2f, 3f, 45f, 0f, 0f, 0f, 0f, 0f, 3, 0, "swimming"));
         entityStateSent = true;
+    }
+
+    if (clientConnected && !inventoryActionSent)
+    {
+        client.SendInventoryActionRequest(new InventoryActionRequest(
+            InventoryAction.Move, 0, 4, "Titanium", 3));
+        inventoryActionSent = true;
     }
 
     if (clientConnected && !pickupEntityPublished)
@@ -252,7 +297,9 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
     if (hostReceivedClientPose && hostReceivedClientMotion && clientReceivedHostPose &&
         clientReceivedHostMotion && clientReceivedWorldSnapshot && hostReceivedCreatureSighting &&
         clientReceivedReplicatedEntity && hostReceivedInteractionRequest &&
-        hostReceivedPickupRequest && clientReceivedPickupGrant && clientReceivedPickupDespawn)
+        hostReceivedPickupRequest && clientReceivedPickupGrant && clientReceivedPickupDespawn &&
+        secondClientConnected && clientReceivedPrivateInventory && !secondClientReceivedPrivateInventory &&
+        !secondClientReceivedPickupGrant && secondClientReceivedPickupDespawn)
         break;
 
     Thread.Sleep(5);
@@ -306,10 +353,17 @@ if (!hostReceivedInteractionRequest)
     return 7;
 }
 
-if (!hostReceivedPickupRequest || !clientReceivedPickupGrant || !clientReceivedPickupDespawn)
+if (!hostReceivedPickupRequest || !clientReceivedPickupGrant || !clientReceivedPickupDespawn ||
+    secondClientReceivedPickupGrant || !secondClientReceivedPickupDespawn)
 {
-    Console.Error.WriteLine("Owner-only host-validated pickup request/grant/despawn flow failed.");
+    Console.Error.WriteLine("Owner-only host-validated pickup grant or shared world despawn failed.");
     return 18;
+}
+
+if (!clientReceivedPrivateInventory || secondClientReceivedPrivateInventory)
+{
+    Console.Error.WriteLine("Private inventory snapshot was not delivered exclusively to its owner.");
+    return 19;
 }
 
 client.Stop();
@@ -325,14 +379,6 @@ if (!hostObservedPeerDeparture)
     return 10;
 }
 
-using var secondClient = new LobbyNetwork();
-secondClient.StatusChanged += message =>
-{
-    if (message.StartsWith("Connected to host.", StringComparison.Ordinal))
-        secondClientConnected = true;
-};
-secondClient.ConnectionLost += () => secondClientObservedHostLoss = true;
-secondClient.StartClient("127.0.0.1", host.RoomCode);
 var reconnectTimer = Stopwatch.StartNew();
 while (reconnectTimer.Elapsed < TimeSpan.FromSeconds(3) && !secondClientConnected)
 {
@@ -359,5 +405,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, shared sightings, private inventory validation, host-validated owner-only pickup grant, pickup despawn, and disconnect cleanup.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, private inventory snapshot isolation, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
 return 0;
