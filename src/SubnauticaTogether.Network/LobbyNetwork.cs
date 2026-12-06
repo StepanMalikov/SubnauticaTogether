@@ -763,14 +763,14 @@ public sealed class LobbyNetwork : IDisposable
 
         if (accepted)
         {
-            _pendingInventoryReservations[peerId] =
-                (_pendingInventoryReservations.TryGetValue(peerId, out int existingReservations)
-                    ? existingReservations : 0) + amount;
             if (item.Sequence == uint.MaxValue)
             {
                 _pendingPickupClaims.Remove(request.NetworkId);
                 return false;
             }
+            _pendingInventoryReservations[peerId] =
+                (_pendingInventoryReservations.TryGetValue(peerId, out int existingReservations)
+                    ? existingReservations : 0) + amount;
             _pendingPickupClaims.Remove(request.NetworkId);
             var despawn = new ReplicatedEntityState(item.NetworkId, item.Kind,
                 ReplicatedEntityOperation.Despawn, item.Sequence + 1,
