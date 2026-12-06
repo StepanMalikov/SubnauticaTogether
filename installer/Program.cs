@@ -287,33 +287,62 @@ internal sealed class SetupForm : Form
 
     private static void ExtractWithBackup(string zipPath, string destination, string backupRoot)
     {
-        using var archive = ZipFile.OpenRead(zipPath);
-        foreach (var entry in archive.Entries)
+        var changedFiles = new List<(string Target, string? Backup)>();
+        try
         {
-            string relative = EnsureSafeZipPath(entry.FullName);
-            if (string.IsNullOrWhiteSpace(relative))
-                continue;
-            string target = Path.GetFullPath(Path.Combine(destination, relative));
-            if (!target.StartsWith(Path.GetFullPath(destination) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Архив содержит недопустимый путь.");
-
-            if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+            using var archive = ZipFile.OpenRead(zipPath);
+            foreach (var entry in archive.Entries)
             {
-                Directory.CreateDirectory(target);
-                continue;
-            }
+                string relative = EnsureSafeZipPath(entry.FullName);
+                if (string.IsNullOrWhiteSpace(relative))
+                    continue;
 
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            if (File.Exists(target))
+                string destinationRoot = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
+                string target = Path.GetFullPath(Path.Combine(destination, relative));
+                if (!target.StartsWith(destinationRoot, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Архив содержит недопустимый путь.");
+
+                if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+                {
+                    Directory.CreateDirectory(target);
+                    continue;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                string? backup = null;
+                if (File.Exists(target))
+                {
+                    backup = Path.Combine(backupRoot, "BepInExFiles", relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                    File.Copy(target, backup, true);
+                }
+
+                changedFiles.Add((target, backup));
+                using var input = entry.Open();
+                using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None);
+                input.CopyTo(output);
+            }
+        }
+        catch
+        {
+            for (int i = changedFiles.Count - 1; i >= 0; i--)
             {
-                string backup = Path.Combine(backupRoot, "BepInExFiles", relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
-                File.Copy(target, backup, true);
+                var item = changedFiles[i];
+                try
+                {
+                    if (item.Backup != null && File.Exists(item.Backup))
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(item.Target)!);
+                        File.Copy(item.Backup, item.Target, true);
+                    }
+                    else if (File.Exists(item.Target))
+                    {
+                        File.Delete(item.Target);
+                    }
+                }
+                catch { }
             }
-
-            using var input = entry.Open();
-            using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None);
-            input.CopyTo(output);
+            throw;
         }
     }
 
