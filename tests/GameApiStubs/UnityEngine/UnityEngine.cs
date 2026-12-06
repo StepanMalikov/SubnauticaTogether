@@ -5,8 +5,8 @@ namespace UnityEngine
     public class Object { public static void Destroy(Object value) { } }
     public class Component : Object
     {
-        public Transform transform { get; } = new Transform();
-        public GameObject gameObject { get; } = new GameObject();
+        public Transform transform => null;
+        public GameObject gameObject => null;
         public T GetComponent<T>() where T : Component, new() => new T();
     }
     public class MonoBehaviour : Component { }
