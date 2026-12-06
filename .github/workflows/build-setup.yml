@@ -1,0 +1,58 @@
+name: Build Setup and Mod Package
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "installer/**"
+      - "src/**"
+      - "tests/GameApiStubs/**"
+      - ".github/workflows/build-setup.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build mod against compile-only API stubs
+        run: dotnet build src/SubnauticaTogether/SubnauticaTogether.csproj --configuration Release -p:UseGameStubs=true
+
+      - name: Package mod files
+        shell: pwsh
+        run: |
+          $out = "src/SubnauticaTogether/bin/Release/netstandard2.0"
+          $package = "artifacts/mod"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          $files = @("SubnauticaTogether.dll", "SubnauticaTogether.Network.dll", "LiteNetLib.dll")
+          foreach ($file in $files) {
+            $source = Join-Path $out $file
+            if (!(Test-Path $source)) { throw "Required mod file missing: $source" }
+            Copy-Item $source $package
+          }
+          Compress-Archive -Path "$package/*" -DestinationPath "artifacts/SubnauticaTogether-Mod.zip" -Force
+
+      - name: Publish standalone installer
+        run: dotnet publish installer/SubnauticaTogetherSetup.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -o artifacts/setup
+
+      - name: Publish GitHub release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: setup-latest
+          name: Subnautica Together Setup (latest)
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
+          files: |
+            artifacts/setup/SubnauticaTogetherSetup.exe
+            artifacts/SubnauticaTogether-Mod.zip
