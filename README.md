@@ -4,17 +4,18 @@ An independent multiplayer mod prototype for the original Subnautica. The target
 
 This project is being developed from scratch and does not use Nitrox source code. Its networking layer does not depend on Steamworks or Epic Online Services, with a goal of supporting Steam, Epic Games, and standalone installations. Compatibility with every game build has not yet been verified; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
-## Current status: 0.1.1 - split network prototype with CI
+## Current status: 0.1.2 - room-code lobby prototype
 
 The first milestone adds:
 - A BepInEx plugin entry point.
 - A small in-game lobby panel.
 - Host a room on UDP port `27015`.
-- Join a host by IP address.
+- Join a host by IP address and an 8-character room code.
 - A three-player room limit (host + two clients).
 - Basic connection status and player-count messages.
+- A generated room code to keep random players from joining a hosted lobby.
 
-**Important:** this is only the networking/lobby foundation. It does not yet synchronize player bodies, movement, inventory, creatures, bases, vehicles, or the world. The standalone network assembly now has a GitHub Actions build check. The first CI pass exposed two LiteNetLib API mismatches; these have been corrected and the build is being rechecked. The game plugin itself still needs to be compiled and tested against an actual Subnautica + BepInEx installation.
+**Important:** this is only the networking/lobby foundation. It does not yet synchronize player bodies, movement, inventory, creatures, bases, vehicles, or the world. The standalone network assembly builds successfully in GitHub Actions. The in-game plugin still requires a local build against the installed Subnautica and BepInEx assemblies. The game plugin itself still needs to be compiled and tested against an actual Subnautica + BepInEx installation.
 
 ## Build
 
