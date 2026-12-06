@@ -18,7 +18,8 @@ The following data is private to the owning player and must never be broadcast t
 - The host keeps client-reported snapshots separate from host-published snapshots. Client inventories are keyed by connected peer ID and are never broadcast to the other players.
 - The host uses the reported main-grid capacity to reject a pickup when no cell is available and reserves capacity while accepted pickups are awaiting a fresh snapshot.
 - The plugin intercepts client `Pickupable.OnHandClick`. The client checks `AllowedToPickUp`, identifies the matching host-tracked item by TechType and position, and sends only its network ID.
-- The host validates that the tracked item still exists, remains pickupable, matches the recorded TechType, and is within 5 metres of the requesting player's last network position.
+- The host validates that the tracked item still exists, remains pickupable and unattached, matches the recorded TechType, is within 5 metres of the requesting player's fresh network position, and that the owner's latest snapshot has room.
+- Duplicate or stale pickup requests receive an explicit rejection; a second player racing for an already-claimed item cannot receive a second grant.
 - On approval, the host removes the world item and broadcasts its despawn; the requesting client invokes the game's original `OnHandClick` locally so the normal Subnautica inventory path grants the item to that player only.
 - Other clients remove their matching world-item replica after receiving the host's despawn. The accepted item grant is sent only to the requesting peer.
 
