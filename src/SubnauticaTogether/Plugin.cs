@@ -421,8 +421,12 @@ public sealed class Plugin : BaseUnityPlugin
             GetComponentsInChildren(rightSideButtonTemplate.gameObject, textType).FirstOrDefault();
         GameObject? textTemplate = rowText?.gameObject;
 
+        RefreshHostAddresses();
+        string defaultHostAddress = _hostAddresses.Count == 0 ? string.Empty :
+            _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
         _nativeIpInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
-            "ST_HostAddressInput", "IP АДРЕС ХОСТА", new Vector3(-160f, 275f, 0f));
+            "ST_HostAddressInput", "IP АДРЕС ХОСТА / СЕРВЕРА", new Vector3(-160f, 275f, 0f));
+        if (_nativeIpInput != null) SetMember(_nativeIpInput, "text", defaultHostAddress);
         _nativeRoomInput = CreateRightSideInput(inputTemplate.gameObject, panel.transform,
             "ST_RoomCodeInput", "КОД КОМНАТЫ", new Vector3(-160f, 195f, 0f));
 
@@ -430,9 +434,11 @@ public sealed class Plugin : BaseUnityPlugin
             "СОЗДАТЬ СЕРВЕР", StartHostFromNativeMenu, new Vector3(-200f, 115f, 0f));
         CreateRightSideButton(rightSideButtonTemplate.gameObject, panel.transform, "ST_JoinServer",
             "ПОДКЛЮЧИТЬСЯ", StartClientFromNativeMenu, new Vector3(-200f, 55f, 0f));
+        CreateRightSideButton(rightSideButtonTemplate.gameObject, panel.transform, "ST_Disconnect",
+            "ОТКЛЮЧИТЬСЯ", DisconnectFromNativeMenu, new Vector3(-200f, -5f, 0f));
         _nativeRightStatus = textTemplate == null ? null :
             CreateRightSideLabel(textTemplate, panel.transform, "ST_NetworkStatus", _status,
-                new Vector3(-200f, -5f, 0f));
+                new Vector3(-200f, -65f, 0f));
 
         // SavedGames can carry a disabled CanvasGroup/raycast state. Restore
         // interaction on the cloned panel and every newly created control.
@@ -974,22 +980,40 @@ public sealed class Plugin : BaseUnityPlugin
     private void StartHostFromNativeMenu()
     {
         RefreshHostAddresses();
-        if (_hostAddresses.Count == 0)
+        string requestedAddress = ReadInputText(_nativeIpInput).Trim();
+        if (string.IsNullOrWhiteSpace(requestedAddress) && _hostAddresses.Count > 0)
+            requestedAddress = _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
+
+        bool isLocalAddress = false;
+        foreach (HostAddressOption option in _hostAddresses)
+            if (string.Equals(option.Address, requestedAddress, StringComparison.Ordinal))
+            { isLocalAddress = true; break; }
+
+        if (!isLocalAddress)
         {
-            _status = "Не найден активный IPv4-адрес";
+            _status = "Для сервера укажи локальный IPv4 этого ПК (например, Radmin VPN)";
         }
         else
         {
             ClearRemotePlayers();
             ResetLocalPoseSampling();
-            string ip = _hostAddresses[Mathf.Clamp(_selectedHostAddress, 0, _hostAddresses.Count - 1)].Address;
-            _friendAddress = ip;
-            if (_network != null && _network.StartHost(ip))
+            _friendAddress = requestedAddress;
+            if (_network != null && _network.StartHost(requestedAddress))
             {
                 _roomCode = _network.RoomCode;
-                _status = "Сервер создан · IP " + ip + " · код " + _roomCode;
+                _status = "Сервер создан · IP " + requestedAddress + " · код " + _roomCode;
             }
         }
+        RefreshNativeMenuStatus();
+    }
+
+    private void DisconnectFromNativeMenu()
+    {
+        _network?.Stop();
+        ClearRemotePlayers();
+        ResetLocalPoseSampling();
+        _roomCode = string.Empty;
+        _status = "Отключено";
         RefreshNativeMenuStatus();
     }
 
@@ -1349,6 +1373,10 @@ public sealed class Plugin : BaseUnityPlugin
 
         GameObject clone = UnityEngine.Object.Instantiate(bodyTransform.gameObject);
         clone.name = "SubnauticaTogether_RemotePlayer_" + playerId;
+        // A body cloned from Player.main must be detached from the local player.
+        // Otherwise it remains in the local hierarchy and follows the wrong
+        // transform even though network updates write world-space coordinates.
+        clone.transform.parent = null;
         clone.SetActive(true);
 
         // Disable cloned colliders so the visual replica cannot interfere with
@@ -1366,8 +1394,10 @@ public sealed class Plugin : BaseUnityPlugin
         // from the local player's state. Keep Unity Animator active for visuals.
         MonoBehaviour[] behaviours = clone.GetComponentsInChildren<MonoBehaviour>(true);
         foreach (MonoBehaviour behaviour in behaviours)
-            if (behaviour != null && !(behaviour is Animator)) behaviour.enabled = false;
+            if (behaviour != null) behaviour.enabled = false;
 
+        Log.LogInfo("Created detached visual body for remote player " + playerId +
+            " with " + clone.GetComponentsInChildren<Animator>(true).Length + " Animator component(s).");
         return clone;
     }
 
