@@ -122,13 +122,22 @@ public sealed class Plugin : BaseUnityPlugin
     }
 
     private static List<WorldObjectSnapshot> ScanWorldObjects(string typeName, WorldObjectKind kind, int limit, float maxDistance)
+        => ScanWorldObjects(typeName, kind, limit, maxDistance, out _);
+
+    private static List<WorldObjectSnapshot> ScanWorldObjects(string typeName, WorldObjectKind kind,
+        int limit, float maxDistance, out bool scanSucceeded)
     {
+        scanSucceeded = false;
         var result = new List<WorldObjectSnapshot>();
         Type? targetType = FindGameType(typeName);
         if (targetType == null) return result;
 
         UnityEngine.Object[] found;
-        try { found = UnityEngine.Object.FindObjectsOfType(targetType); }
+        try
+        {
+            found = UnityEngine.Object.FindObjectsOfType(targetType);
+            scanSucceeded = true;
+        }
         catch { return result; }
 
         Transform? player = FindLocalPlayerTransform();
@@ -159,7 +168,10 @@ public sealed class Plugin : BaseUnityPlugin
         if (_network == null || !_network.IsHost || _localPlayer == null) return;
 
         List<WorldObjectSnapshot> creatures =
-            ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f);
+            ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f, out bool scanSucceeded);
+        // A failed reflection lookup is not an empty world. Never despawn everything
+        // merely because the game API was unavailable for one scan.
+        if (!scanSucceeded) return;
         var seen = new HashSet<int>();
 
         foreach (WorldObjectSnapshot creature in creatures)
