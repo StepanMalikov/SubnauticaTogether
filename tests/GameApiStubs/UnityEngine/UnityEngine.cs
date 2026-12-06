@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 
 namespace UnityEngine
 {
@@ -19,9 +21,10 @@ namespace UnityEngine
     }
     public class Behaviour : Component { public bool enabled { get; set; } = true; }
     public class MonoBehaviour : Behaviour { }
-    public class Transform : Component
+    public class Transform : Component, IEnumerable<Transform>
     {
         public Vector3 position { get; set; }
+        public Vector3 localPosition { get; set; }
         public Vector3 eulerAngles { get; set; }
         public Vector3 localScale { get; set; }
         public Quaternion rotation { get; set; }
@@ -30,6 +33,8 @@ namespace UnityEngine
         public Transform parent { get; set; }
         public int childCount => 0;
         public Transform GetChild(int index) => null;
+        public IEnumerator<Transform> GetEnumerator() => Enumerable.Empty<Transform>().GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
     public class GameObject : Object
     {
@@ -42,14 +47,16 @@ namespace UnityEngine
         public static GameObject CreatePrimitive(PrimitiveType type) => new GameObject();
         public T GetComponent<T>() where T : Component, new() => new T();
     }
-    public class Animator : Behaviour
-    {
-        public void SetFloat(string name, float value) { }
-    }
+    public class Animator : Behaviour { public void SetFloat(string name, float value) { } }
     public class Collider : Behaviour { }
     public class Rigidbody : Component { public bool isKinematic { get; set; } }
     public class Renderer : Component { public Material material { get; } = new Material(); }
     public class Material { public Color color { get; set; } }
+    public struct Vector2
+    {
+        public float x, y;
+        public Vector2(float x, float y) { this.x=x; this.y=y; }
+    }
     public struct Vector3
     {
         public float x, y, z;
