@@ -452,6 +452,15 @@ public sealed class Plugin : BaseUnityPlugin
         if (!TryReadPickupable(pickupable, out string techName, out int techTypeId, out bool canPickup))
             return false;
         if (!canPickup) return true;
+        try
+        {
+            MethodInfo? allowed = pickupable.GetType().GetMethod("AllowedToPickUp",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                null, Type.EmptyTypes, null);
+            if (allowed != null && !Convert.ToBoolean(allowed.Invoke(pickupable, null)))
+                return true;
+        }
+        catch { return true; }
 
         ReplicatedEntityState? match = null;
         float bestDistanceSquared = 6.25f;
@@ -1704,6 +1713,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnRemotePoseMotion(int playerId, float x, float y, float z, float yaw,
         float velocityX, float velocityY, float velocityZ)
     {
+        _remotePlayerPositions[playerId] = new Vector3(x, y, z);
         if (!_remotePlayers.TryGetValue(playerId, out RemoteAvatar? avatar))
         {
             GameObject? body = CreateRemotePlayerBody(playerId);
@@ -1715,7 +1725,6 @@ public sealed class Plugin : BaseUnityPlugin
             avatar = new RemoteAvatar(body.transform, body.GetComponentsInChildren<Animator>(true));
             _remotePlayers[playerId] = avatar;
         }
-        _remotePlayerPositions[playerId] = new Vector3(x, y, z);
         avatar.SetTarget(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f));
         avatar.SetMotion(velocityX, velocityY, velocityZ, yaw);
     }
