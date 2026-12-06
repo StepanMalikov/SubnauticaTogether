@@ -17,6 +17,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Capture bounded Float/Int/Bool parameters from the local body Animator hierarchy
 - [x] Relay remote Animator parameters through the host and replay current states to late joiners
 - [x] Relay one-shot Animator SetTrigger events reliably through the host (not replayed to late joiners)
+- [x] Buffer early animation snapshots/triggers until the first remote pose creates that player's avatar
 - [x] Keep the remote body under a separate replicated player root while preserving its local offset/rotation
 - [x] Disable copied body gameplay scripts and colliders; freeze cloned rigidbodies
 - [x] Remove remote avatars on peer departure and clear visuals when host connection is lost
