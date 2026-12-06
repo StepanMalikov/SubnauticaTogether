@@ -248,10 +248,10 @@ public sealed class Plugin : BaseUnityPlugin
         if (_network == null || !_network.IsHost || _localPlayer == null) return;
 
         List<WorldObjectSnapshot> creatures =
-            ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f, out bool scanSucceeded);
-        // A failed reflection lookup is not an empty world. Never despawn everything
-        // merely because the game API was unavailable for one scan.
-        if (!scanSucceeded) return;
+            ScanWorldObjects("Creature", WorldObjectKind.Creature, 128, 300f, out bool creatureScanSucceeded);
+        // A failed reflection lookup is not an empty world. Never despawn tracked
+        // entities merely because a game type could not be inspected this frame.
+        if (!creatureScanSucceeded) return;
         var seen = new HashSet<int>();
 
         foreach (WorldObjectSnapshot creature in creatures)
@@ -263,8 +263,51 @@ public sealed class Plugin : BaseUnityPlugin
             _network.PublishEntityState(state);
         }
 
-        foreach (ReplicatedEntityState despawn in _worldEntityTracker.CompleteScan(seen))
-            _network.PublishEntityState(despawn);
+        bool pickupScanSucceeded = ScanPickupables(seen);
+        if (pickupScanSucceeded)
+        {
+            foreach (ReplicatedEntityState despawn in _worldEntityTracker.CompleteScan(seen))
+                _network.PublishEntityState(despawn);
+        }
+    }
+
+    private bool ScanPickupables(ISet<int> seen)
+    {
+        Type? pickupableType = FindGameType("Pickupable");
+        if (pickupableType == null) return false;
+
+        UnityEngine.Object[] found;
+        try { found = UnityEngine.Object.FindObjectsOfType(pickupableType); }
+        catch { return false; }
+
+        _hostPickupables.Clear();
+        Vector3 origin = _localPlayer != null ? _localPlayer.position : new Vector3(0f, 0f, 0f);
+        const float maximumDistanceSquared = 300f * 300f;
+        int scanned = 0;
+        foreach (UnityEngine.Object item in found)
+        {
+            if (scanned++ >= 256) break;
+            Component? pickupable = item as Component;
+            if (pickupable == null || pickupable.transform == null ||
+                !TryReadPickupable(pickupable, out string techName, out int techTypeId, out bool canPickup) ||
+                !canPickup)
+                continue;
+
+            Vector3 position = pickupable.transform.position;
+            float dx = position.x - origin.x;
+            float dy = position.y - origin.y;
+            float dz = position.z - origin.z;
+            if (dx * dx + dy * dy + dz * dz > maximumDistanceSquared) continue;
+
+            int instanceId = item.GetInstanceID();
+            seen.Add(instanceId);
+            ReplicatedEntityState state = _worldEntityTracker.Observe(instanceId,
+                ReplicatedEntityKind.Item, techName, position.x, position.y, position.z,
+                pickupable.transform.eulerAngles.y);
+            _hostPickupables[state.NetworkId] = pickupable;
+            _network?.PublishEntityState(state);
+        }
+        return true;
     }
 
     private static Type? FindGameType(string typeName)
@@ -1537,6 +1580,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnReplicatedEntityState(ReplicatedEntityState state)
     {
         if (state.Kind != ReplicatedEntityKind.Creature &&
+            state.Kind != ReplicatedEntityKind.Item &&
             state.Kind != ReplicatedEntityKind.WorldResource &&
             state.Kind != ReplicatedEntityKind.Interactable)
             return;
@@ -1545,6 +1589,7 @@ public sealed class Plugin : BaseUnityPlugin
         if (state.Operation == ReplicatedEntityOperation.Despawn)
         {
             _replicatedWorldEntities.Remove(state.NetworkId);
+            _hostPickupables.Remove(state.NetworkId);
             if (_remoteWorldMarkers.TryGetValue(markerKey, out RemoteWorldMarker? oldMarker))
             {
                 if (oldMarker.Transform != null) Destroy(oldMarker.Transform.gameObject);
@@ -1559,8 +1604,10 @@ public sealed class Plugin : BaseUnityPlugin
         if (!_mapEntityIds.ContainsKey(state.NetworkId))
             _mapEntityIds[state.NetworkId] = _nextMapEntityId++;
 
-        WorldObjectKind markerKind = state.Kind == ReplicatedEntityKind.Creature
-            ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
+        WorldObjectKind markerKind = state.Kind == ReplicatedEntityKind.Item
+            ? WorldObjectKind.Item
+            : state.Kind == ReplicatedEntityKind.Creature
+                ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
         UpsertWorldMarker(markerKey, markerKind,
             new Vector3(state.X, state.Y, state.Z), state.Yaw);
         RebuildLatestWorldSnapshot();
@@ -1570,20 +1617,24 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (!_remoteWorldMarkers.TryGetValue(key, out RemoteWorldMarker? marker))
         {
-            PrimitiveType primitive = kind == WorldObjectKind.Beacon
-                ? PrimitiveType.Sphere : PrimitiveType.Capsule;
+            PrimitiveType primitive = kind == WorldObjectKind.Creature
+                ? PrimitiveType.Capsule : PrimitiveType.Sphere;
             GameObject visual = GameObject.CreatePrimitive(primitive);
             visual.name = "SubnauticaTogether_" + kind + "_" + key;
-            visual.transform.localScale = kind == WorldObjectKind.Beacon
-                ? new Vector3(0.35f, 0.35f, 0.35f)
-                : new Vector3(0.45f, 0.65f, 0.45f);
+            visual.transform.localScale = kind == WorldObjectKind.Creature
+                ? new Vector3(0.45f, 0.65f, 0.45f)
+                : kind == WorldObjectKind.Item
+                    ? new Vector3(0.22f, 0.22f, 0.22f)
+                    : new Vector3(0.35f, 0.35f, 0.35f);
             Collider? collider = visual.GetComponent<Collider>();
             if (collider != null) collider.enabled = false;
             Renderer? renderer = visual.GetComponent<Renderer>();
             if (renderer != null)
                 renderer.material.color = kind == WorldObjectKind.Beacon
                     ? new Color(0.1f, 0.75f, 1f)
-                    : new Color(1f, 0.25f, 0.18f);
+                    : kind == WorldObjectKind.Item
+                        ? new Color(1f, 0.8f, 0.15f)
+                        : new Color(1f, 0.25f, 0.18f);
             marker = new RemoteWorldMarker(visual.transform);
             _remoteWorldMarkers[key] = marker;
         }
@@ -1599,8 +1650,10 @@ public sealed class Plugin : BaseUnityPlugin
         {
             ReplicatedEntityState state = pair.Value;
             int localMapId = _mapEntityIds[pair.Key];
-            WorldObjectKind kind = state.Kind == ReplicatedEntityKind.Creature
-                ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
+            WorldObjectKind kind = state.Kind == ReplicatedEntityKind.Item
+                ? WorldObjectKind.Item
+                : state.Kind == ReplicatedEntityKind.Creature
+                    ? WorldObjectKind.Creature : WorldObjectKind.Beacon;
             _latestWorldSnapshot.Add(new WorldObjectSnapshot(-1, localMapId, kind,
                 state.Payload, state.X, state.Y, state.Z, state.Yaw));
         }
@@ -1662,6 +1715,7 @@ public sealed class Plugin : BaseUnityPlugin
             avatar = new RemoteAvatar(body.transform, body.GetComponentsInChildren<Animator>(true));
             _remotePlayers[playerId] = avatar;
         }
+        _remotePlayerPositions[playerId] = new Vector3(x, y, z);
         avatar.SetTarget(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f));
         avatar.SetMotion(velocityX, velocityY, velocityZ, yaw);
     }
@@ -1834,6 +1888,9 @@ public sealed class Plugin : BaseUnityPlugin
         foreach (RemoteAvatar avatar in _remotePlayers.Values)
             if (avatar.Transform != null) Destroy(avatar.Transform.gameObject);
         _remotePlayers.Clear();
+        _remotePlayerPositions.Clear();
+        _hostPickupables.Clear();
+        _pendingLocalPickups.Clear();
         ClearWorldMarkers();
     }
 
@@ -1914,10 +1971,12 @@ public sealed class Plugin : BaseUnityPlugin
                 float py = centerY + (dz / 1000f) * map.height;
                 if (px < map.x || px > map.x + map.width - 12f || py < map.y || py > map.y + map.height - 12f)
                     continue;
-                GUI.Box(new Rect(px - 5f, py - 5f, 12f, 12f), item.Kind == WorldObjectKind.Beacon ? "М" : "С");
+                string marker = item.Kind == WorldObjectKind.Beacon ? "М" :
+                    item.Kind == WorldObjectKind.Item ? "П" : "С";
+                GUI.Box(new Rect(px - 5f, py - 5f, 12f, 12f), marker);
             }
         }
-        GUI.Label(new Rect(22f, 335f, 330f, 24f), "Я · игрок   М · маяк   С · существо");
+        GUI.Label(new Rect(22f, 335f, 330f, 24f), "Я · игрок   М · маяк   С · существо   П · предмет");
         GUI.Label(new Rect(22f, 357f, 330f, 22f), "Метки обновляются автоматически");
         GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
     }
