@@ -9,6 +9,7 @@ The project is an independent multiplayer implementation. It does not use Nitrox
 - [x] Connect clients by host IP
 - [x] Enforce a maximum of three players (host + two clients)
 - [x] Compile the platform-independent network assembly in GitHub Actions
+- [x] Run a local host-client smoke test for room handshake and bidirectional pose relay
 - [ ] Verify full plugin compilation against the target Subnautica/BepInEx installation
 - [ ] Test two clients joining and leaving
 
