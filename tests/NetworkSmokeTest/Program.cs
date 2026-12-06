@@ -42,9 +42,17 @@ host.ClientWorldSightingsReceived += (ownerId, sightings) =>
 
 client.WorldSnapshotReceived += snapshot =>
 {
-    if (snapshot.Count == 1 && snapshot[0].Kind == WorldObjectKind.Beacon &&
-        snapshot[0].Label == "Test Beacon" && snapshot[0].ObjectId == 42 &&
-        Math.Abs(snapshot[0].X - 12.5f) < 0.01f)
+    bool hostBeacon = false;
+    bool clientCreature = false;
+    foreach (WorldObjectSnapshot item in snapshot)
+    {
+        if (item.Kind == WorldObjectKind.Beacon && item.Label == "Test Beacon" &&
+            item.ObjectId == 42 && Math.Abs(item.X - 12.5f) < 0.01f)
+            hostBeacon = true;
+        if (item.Kind == WorldObjectKind.Creature && item.Label == "Reefback")
+            clientCreature = true;
+    }
+    if (hostBeacon && clientCreature)
         clientReceivedWorldSnapshot = true;
 };
 
@@ -59,6 +67,7 @@ client.StartClient("127.0.0.1", host.RoomCode);
 var timer = Stopwatch.StartNew();
 bool clientPoseSent = false;
 bool hostPoseSent = false;
+bool clientSightingsSent = false;
 bool worldSnapshotSent = false;
 
 while (timer.Elapsed < TimeSpan.FromSeconds(8))
@@ -72,13 +81,18 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         clientPoseSent = true;
     }
 
-    if (clientConnected && !worldSnapshotSent)
+    if (clientConnected && !clientSightingsSent)
     {
         client.SendClientWorldSightings(new[]
         {
             new WorldObjectSnapshot(0, 7, WorldObjectKind.Beacon, "Friend Beacon", 3f, 4f, 5f, 0f),
             new WorldObjectSnapshot(0, 8, WorldObjectKind.Creature, "Reefback", 6f, 7f, 8f, 10f)
         });
+        clientSightingsSent = true;
+    }
+
+    if (hostReceivedCreatureSighting && !worldSnapshotSent)
+    {
         host.BroadcastWorldSnapshot(new[]
         {
             new WorldObjectSnapshot(-1, 42, WorldObjectKind.Beacon, "Test Beacon", 12.5f, 4f, -8f, 0f)
