@@ -34,8 +34,10 @@ client.RemotePoseReceived += (id, x, y, z, yaw) =>
 
 host.ClientWorldSightingsReceived += (ownerId, sightings) =>
 {
-    if (ownerId >= 0 && sightings.Exists(item => item.Kind == WorldObjectKind.Creature && item.Label == "Reefback"))
-        hostReceivedCreatureSighting = true;
+    if (ownerId < 0) return;
+    foreach (WorldObjectSnapshot item in sightings)
+        if (item.Kind == WorldObjectKind.Creature && item.Label == "Reefback")
+            hostReceivedCreatureSighting = true;
 };
 
 client.WorldSnapshotReceived += snapshot =>
