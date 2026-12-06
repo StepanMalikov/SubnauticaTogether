@@ -9,6 +9,8 @@ bool hostReceivedClientPose = false;
 bool clientReceivedHostPose = false;
 bool clientReceivedWorldSnapshot = false;
 bool hostReceivedCreatureSighting = false;
+bool clientReceivedReplicatedEntity = false;
+bool hostReceivedInteractionRequest = false;
 
 host.RemotePoseReceived += (id, x, y, z, yaw) =>
 {
@@ -30,6 +32,23 @@ client.RemotePoseReceived += (id, x, y, z, yaw) =>
         Math.Abs(y - 20f) < 0.01f && Math.Abs(z - 30f) < 0.01f &&
         Math.Abs(yaw - 90f) < 0.01f)
         clientReceivedHostPose = true;
+};
+
+client.EntityStateReceived += state =>
+{
+    if (state.NetworkId == 0xAABBCCDDUL &&
+        state.Kind == ReplicatedEntityKind.Creature &&
+        state.Operation == ReplicatedEntityOperation.Spawn &&
+        state.AnimationState == 3 &&
+        state.Payload == "swimming")
+        clientReceivedReplicatedEntity = true;
+};
+
+host.EntityInteractionRequested += (peerId, request) =>
+{
+    if (peerId >= 0 && request.NetworkId == 0xAABBCCDDUL &&
+        request.ActionId == 12 && request.Payload == "scan")
+        hostReceivedInteractionRequest = true;
 };
 
 host.ClientWorldSightingsReceived += (ownerId, sightings) =>
@@ -69,11 +88,27 @@ bool clientPoseSent = false;
 bool hostPoseSent = false;
 bool clientSightingsSent = false;
 bool worldSnapshotSent = false;
+bool entityStateSent = false;
+bool interactionSent = false;
 
 while (timer.Elapsed < TimeSpan.FromSeconds(8))
 {
     host.PollEvents();
     client.PollEvents();
+
+    if (clientConnected && !entityStateSent)
+    {
+        host.PublishEntityState(new ReplicatedEntityState(
+            0xAABBCCDDUL, ReplicatedEntityKind.Creature, ReplicatedEntityOperation.Spawn, 1,
+            1f, 2f, 3f, 45f, 0f, 0f, 0f, 0f, 0f, 3, 0, "swimming"));
+        entityStateSent = true;
+    }
+
+    if (clientConnected && !interactionSent)
+    {
+        client.SendEntityInteractionRequest(new EntityInteractionRequest(0xAABBCCDDUL, 12, "scan"));
+        interactionSent = true;
+    }
 
     if (clientConnected && !clientPoseSent)
     {
@@ -106,7 +141,7 @@ while (timer.Elapsed < TimeSpan.FromSeconds(8))
         hostPoseSent = true;
     }
 
-    if (hostReceivedClientPose && clientReceivedHostPose && clientReceivedWorldSnapshot && hostReceivedCreatureSighting)
+    if (hostReceivedClientPose && clientReceivedHostPose && clientReceivedWorldSnapshot && hostReceivedCreatureSighting && clientReceivedReplicatedEntity && hostReceivedInteractionRequest)
         break;
 
     Thread.Sleep(5);
@@ -136,5 +171,17 @@ if (!hostReceivedCreatureSighting)
     return 5;
 }
 
-Console.WriteLine("PASS: room handshake, bidirectional pose relay, and shared world sightings in both directions.");
+if (!clientReceivedReplicatedEntity)
+{
+    Console.Error.WriteLine("Client did not receive the host-authoritative entity spawn state.");
+    return 6;
+}
+
+if (!hostReceivedInteractionRequest)
+{
+    Console.Error.WriteLine("Host did not receive the client's entity interaction request.");
+    return 7;
+}
+
+Console.WriteLine("PASS: lobby, pose relay, world sightings, host-authoritative entity spawn, and client interaction request.");
 return 0;
