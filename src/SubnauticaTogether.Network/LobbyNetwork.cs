@@ -37,6 +37,7 @@ public sealed class LobbyNetwork : IDisposable
     private const byte PacketClientInventorySnapshot = 16;
     private const byte PacketClientAnimationTrigger = 19;
     private const byte PacketHostAnimationTrigger = 20;
+    private const byte PacketClientWorldDrop = 21;
     private const int MaximumReplicatedEntities = 2048;
 
     private readonly EventBasedNetListener _listener;
@@ -53,6 +54,7 @@ public sealed class LobbyNetwork : IDisposable
     private readonly Dictionary<ulong, PickupClaim> _pendingPickupClaims =
         new Dictionary<ulong, PickupClaim>();
     private readonly Dictionary<int, ulong> _lastPickupRequestIds = new Dictionary<int, ulong>();
+    private readonly Dictionary<int, ulong> _lastWorldDropRequestIds = new Dictionary<int, ulong>();
     private NetManager? _manager;
     private bool _isHost;
 
@@ -76,6 +78,7 @@ public sealed class LobbyNetwork : IDisposable
     public event Action<int, WorldPickupRequest>? WorldPickupRequested;
     public event Action<WorldPickupResult>? WorldPickupResultReceived;
     public event Action<int, WorldPickupRequest, bool>? WorldPickupCommitted;
+    public event Action<int, WorldDropRequest>? WorldDropRequested;
 
     public LobbyNetwork()
     {
@@ -121,6 +124,7 @@ public sealed class LobbyNetwork : IDisposable
             _pendingInventoryReservations.Remove(peer.Id);
             _peerAnimationSnapshots.Remove(peer.Id);
             _lastPickupRequestIds.Remove(peer.Id);
+            _lastWorldDropRequestIds.Remove(peer.Id);
             var abandonedClaims = new List<ulong>();
             foreach (KeyValuePair<ulong, PickupClaim> claim in _pendingPickupClaims)
                 if (claim.Value.PeerId == peer.Id) abandonedClaims.Add(claim.Key);
@@ -366,6 +370,28 @@ public sealed class LobbyNetwork : IDisposable
                             if (requestId != 0 && networkId != 0)
                                 WorldPickupCommitted?.Invoke(-1,
                                     new WorldPickupRequest(requestId, networkId), committed);
+                        }
+                        break;
+
+                    case PacketClientWorldDrop:
+                        if (_isHost)
+                        {
+                            ulong requestId = reader.GetULong();
+                            string techType = reader.GetString(WorldDropRequest.MaximumTechTypeLength);
+                            float x = reader.GetFloat();
+                            float y = reader.GetFloat();
+                            float z = reader.GetFloat();
+                            float yaw = reader.GetFloat();
+                            if (requestId == 0 ||
+                                (_lastWorldDropRequestIds.TryGetValue(peer.Id, out ulong lastDropId) &&
+                                    requestId <= lastDropId) ||
+                                string.IsNullOrWhiteSpace(techType) ||
+                                techType.Length > WorldDropRequest.MaximumTechTypeLength)
+                                break;
+
+                            _lastWorldDropRequestIds[peer.Id] = requestId;
+                            WorldDropRequested?.Invoke(peer.Id,
+                                new WorldDropRequest(requestId, techType, x, y, z, yaw));
                         }
                         break;
 
@@ -660,6 +686,49 @@ public sealed class LobbyNetwork : IDisposable
             if (stack.Slot < snapshot.Capacity)
                 occupiedCells += stack.Area;
         return occupiedCells;
+    }
+
+    /// <summary>Consumes one owner-reported item after a host-side drop request passes game checks.</summary>
+    public bool TryConsumePeerInventoryItem(int peerId, string techType)
+    {
+        if (!_isHost || string.IsNullOrWhiteSpace(techType) ||
+            !_clientReportedInventories.TryGetValue(peerId, out PlayerInventorySnapshot? snapshot))
+            return false;
+
+        var remaining = new List<InventoryStack>(snapshot.Stacks.Count);
+        bool consumed = false;
+        foreach (InventoryStack stack in snapshot.Stacks)
+        {
+            if (!consumed && string.Equals(stack.TechType, techType, StringComparison.Ordinal))
+            {
+                consumed = true;
+                if (stack.Amount > 1)
+                    remaining.Add(new InventoryStack(stack.Slot, stack.TechType,
+                        stack.Amount - 1, stack.Width, stack.Height));
+                continue;
+            }
+            remaining.Add(stack);
+        }
+
+        if (!consumed) return false;
+        _clientReportedInventories[peerId] =
+            new PlayerInventorySnapshot(snapshot.Sequence, remaining, snapshot.Capacity);
+        return true;
+    }
+
+    /// <summary>Send a completed native drop to the host for authoritative world registration.</summary>
+    public void SendWorldDropRequest(WorldDropRequest request)
+    {
+        if (_isHost || _manager == null || _manager.ConnectedPeersCount == 0 || request == null)
+            return;
+        var writer = new NetDataWriter();
+        writer.Put(PacketClientWorldDrop);
+        writer.Put(request.RequestId);
+        writer.Put(request.TechType);
+        writer.Put(request.X); writer.Put(request.Y); writer.Put(request.Z);
+        writer.Put(request.Yaw);
+        foreach (NetPeer peer in _manager.ConnectedPeerList)
+            peer.Send(writer, DeliveryMethod.ReliableOrdered);
     }
 
     /// <summary>
