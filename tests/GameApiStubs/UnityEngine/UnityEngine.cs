@@ -25,7 +25,6 @@ namespace UnityEngine
         public Quaternion rotation { get; set; }
         public string name { get; set; } = string.Empty;
         public Transform Find(string childName) => null;
-        public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : Component => Array.Empty<T>();
     }
     public class GameObject : Object
     {
