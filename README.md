@@ -9,8 +9,8 @@ The current prototype includes:
 - Direct IP/UDP lobby with an 8-character room code and a three-player limit.
 - Automatic IPv4 adapter detection, including Radmin VPN.
 - Player position/yaw relay at 10 updates per second.
-- Client beacon-marker reports, merged and redistributed by the host.
-- Host-side creature position sightings, sampled near the host and sent to clients.
+- Beacon and creature sightings reported by each player, merged and redistributed by the host.
+- Host-relayed creature position sightings, sampled near each player and shared with the room.
 - A simple shared local radar/map window showing the local player, beacon markers, and creature sightings.
 - Remote marker visuals are non-interactive visual proxies.
 
