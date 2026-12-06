@@ -13,19 +13,20 @@ The following data is private to the owning player and must never be broadcast t
 ## Implemented network layer
 
 - `PlayerInventorySnapshot` is a bounded, validated snapshot model (up to 64 stacks, 64 slots, bounded TechType identifiers and stack amounts, no duplicate slot indices).
-- The host stores remote snapshots by connected peer ID and sends a snapshot only to that peer.
-- A newly connected peer receives only the snapshot associated with its own current peer ID.
-- Inventory action packets are client intents. The host receives the sender's peer ID and must validate the requested action against authoritative game state before changing anything.
-- World pickup requests contain only a stable world-item network ID; the client cannot choose the TechType or amount it receives.
-- The host accepts a pickup only for a currently tracked entity of kind `Item`, reserves the entity against simultaneous pickup requests, broadcasts its despawn, and sends the accepted TechType/count result only to the requesting peer.
-- Rejected pickup results contain no item grant.
+- Client-reported snapshots are stored separately from host-published private snapshots, keyed by connected peer ID; a newly connected peer receives only its own host-published snapshot.
+- Inventory action packets are client intents. The host receives the sender's peer ID; game-side validation and application for move/drop/use/equip remain unfinished.
+- The plugin scans actual `Pickupable` components on the host, reads their `GetTechName` / `GetTechType` values and assigns stable host network IDs.
+- The plugin intercepts client `Pickupable.OnHandClick`: the client checks `AllowedToPickUp`, identifies the matching host-tracked item by TechType and position, and sends only its network ID.
+- The host checks that the tracked Pickupable still exists, remains pickupable, matches the recorded TechType and is within 5 metres of the requesting player's last network position.
+- On approval, the host removes the world item and broadcasts its despawn; the requesting client invokes the game's original `OnHandClick` locally so the normal Subnautica inventory path grants the item to that player only.
+- Other clients remove their matching local world-item replica after receiving the host's despawn. The accepted TechType/count result is sent only to the requesting peer; rejected results contain no item grant.
 
 ## Explicit implementation gaps
 
-The network transport is not yet a complete in-game inventory implementation:
-- No plugin adapter currently subscribes to inventory-action or world-pickup events and calls the actual Subnautica `Inventory`, `ItemsContainer`, or `Pickupable` APIs.
-- The host-side adapter must validate distance, item availability, inventory capacity, stack rules, and the actual TechType/count before completing a pickup.
-- The client-side adapter must add a validated grant through the game's normal inventory API and must not add anything for a rejected or timed-out request.
+The pickup path is now wired to the target build's `Pickupable` API, but it is not yet live-game verified:
+- The client performs the game's `AllowedToPickUp` check before requesting approval; inventory-full and race conditions still need validation in a real two-client session.
+- The host validates item identity, availability, TechType and a 5 m distance using the latest relayed player position. It does not yet have a complete server-side mirror of each remote player's inventory capacity.
+- The requesting client invokes the native `OnHandClick` only after host approval; this preserves the game's own item/inventory behavior, but the result still needs live testing for full inventory, failed pickup and disconnect timing.
 - Drop, move, use, equip, quick-slot, equipment and container operations still need game-side adapters.
 - The current snapshot model covers basic stacks only; equipment, quick slots and nested containers are not represented yet.
 - Snapshots are held in host memory by transient peer ID. They are not durable across host restarts and do not yet reconnect to a stable player identity after a disconnect.
