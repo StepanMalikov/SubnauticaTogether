@@ -658,5 +658,5 @@ if (!secondClientObservedHostLoss)
     return 12;
 }
 
-Console.WriteLine("PASS: lobby, pose/velocity relay, typed Animator parameter relay and late-join replay, one-shot Animator trigger relay, bidirectional owner-only inventory snapshots, shared world pickup despawn, owner-only item grant, and disconnect cleanup.");
+Console.WriteLine("PASS: lobby, pose/velocity relay, Animator parameter and trigger relay, owner-only inventory snapshots and capacity checks, shared item despawn, owner-only pickup grant, duplicate-pickup rejection, and disconnect cleanup.");
 return 0;
