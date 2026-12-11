@@ -15,6 +15,7 @@ import com.newyear.block.StockingBlock;
 import com.newyear.block.WindowFrostBlock;
 import com.newyear.item.HotCocoaItem;
 import com.newyear.item.PartyPopperItem;
+import com.newyear.item.ReindeerSummonItem;
 import com.newyear.item.SparklerItem;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
@@ -64,7 +65,7 @@ public final class ModContent {
         registerItem("sparkler", 16, SparklerItem::new);
         registerItem("party_popper", 16, PartyPopperItem::new);
         registerItem("sled", 1);
-        registerItem("reindeer_spawn_egg", 64);
+        registerItem("reindeer_spawn_egg", 16, ReindeerSummonItem::new);
         registerItem("music_disc_shchedryk", 1);
 
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.BUILDING_BLOCKS).register(output ->
