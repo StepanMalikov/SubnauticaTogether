@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/red_wool"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        8,
+        3
+      ],
+      "to": [
+        13,
+        10,
+        13
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/red_wool"
+        },
+        "up": {
+          "texture": "minecraft:block/red_wool"
+        },
+        "north": {
+          "texture": "minecraft:block/red_wool"
+        },
+        "south": {
+          "texture": "minecraft:block/red_wool"
+        },
+        "west": {
+          "texture": "minecraft:block/red_wool"
+        },
+        "east": {
+          "texture": "minecraft:block/red_wool"
+        }
+      }
+    }
+  ]
+}
