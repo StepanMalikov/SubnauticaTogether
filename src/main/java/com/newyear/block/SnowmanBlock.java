@@ -106,52 +106,51 @@ public final class SnowmanBlock extends Block {
     }
 
     private static int woolColor(ItemStack stack) {
-        if (!stack.is(Items.WHITE_WOOL) && !stack.is(Items.ORANGE_WOOL)
-                && !stack.is(Items.MAGENTA_WOOL) && !stack.is(Items.LIGHT_BLUE_WOOL)
-                && !stack.is(Items.YELLOW_WOOL) && !stack.is(Items.LIME_WOOL)
-                && !stack.is(Items.PINK_WOOL) && !stack.is(Items.GRAY_WOOL)
-                && !stack.is(Items.LIGHT_GRAY_WOOL) && !stack.is(Items.CYAN_WOOL)
-                && !stack.is(Items.PURPLE_WOOL) && !stack.is(Items.BLUE_WOOL)
-                && !stack.is(Items.BROWN_WOOL) && !stack.is(Items.GREEN_WOOL)
-                && !stack.is(Items.RED_WOOL) && !stack.is(Items.BLACK_WOOL)) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !id.getNamespace().equals("minecraft") || !id.getPath().endsWith("_wool")) {
             return -1;
         }
-        if (stack.is(Items.WHITE_WOOL)) return DyeColor.WHITE.getId();
-        if (stack.is(Items.ORANGE_WOOL)) return DyeColor.ORANGE.getId();
-        if (stack.is(Items.MAGENTA_WOOL)) return DyeColor.MAGENTA.getId();
-        if (stack.is(Items.LIGHT_BLUE_WOOL)) return DyeColor.LIGHT_BLUE.getId();
-        if (stack.is(Items.YELLOW_WOOL)) return DyeColor.YELLOW.getId();
-        if (stack.is(Items.LIME_WOOL)) return DyeColor.LIME.getId();
-        if (stack.is(Items.PINK_WOOL)) return DyeColor.PINK.getId();
-        if (stack.is(Items.GRAY_WOOL)) return DyeColor.GRAY.getId();
-        if (stack.is(Items.LIGHT_GRAY_WOOL)) return DyeColor.LIGHT_GRAY.getId();
-        if (stack.is(Items.CYAN_WOOL)) return DyeColor.CYAN.getId();
-        if (stack.is(Items.PURPLE_WOOL)) return DyeColor.PURPLE.getId();
-        if (stack.is(Items.BLUE_WOOL)) return DyeColor.BLUE.getId();
-        if (stack.is(Items.BROWN_WOOL)) return DyeColor.BROWN.getId();
-        if (stack.is(Items.GREEN_WOOL)) return DyeColor.GREEN.getId();
-        if (stack.is(Items.RED_WOOL)) return DyeColor.RED.getId();
-        return DyeColor.BLACK.getId();
+        String name = id.getPath().substring(0, id.getPath().length() - "_wool".length());
+        DyeColor color = switch (name) {
+            case "white" -> DyeColor.WHITE;
+            case "orange" -> DyeColor.ORANGE;
+            case "magenta" -> DyeColor.MAGENTA;
+            case "light_blue" -> DyeColor.LIGHT_BLUE;
+            case "yellow" -> DyeColor.YELLOW;
+            case "lime" -> DyeColor.LIME;
+            case "pink" -> DyeColor.PINK;
+            case "gray" -> DyeColor.GRAY;
+            case "light_gray" -> DyeColor.LIGHT_GRAY;
+            case "cyan" -> DyeColor.CYAN;
+            case "purple" -> DyeColor.PURPLE;
+            case "blue" -> DyeColor.BLUE;
+            case "brown" -> DyeColor.BROWN;
+            case "green" -> DyeColor.GREEN;
+            case "red" -> DyeColor.RED;
+            case "black" -> DyeColor.BLACK;
+            default -> null;
+        };
+        return color == null ? -1 : color.getId();
     }
 
     private static net.minecraft.world.item.Item woolForColor(int id) {
         return switch (DyeColor.byId(id)) {
-            case WHITE -> Items.WHITE_WOOL;
-            case ORANGE -> Items.ORANGE_WOOL;
-            case MAGENTA -> Items.MAGENTA_WOOL;
-            case LIGHT_BLUE -> Items.LIGHT_BLUE_WOOL;
-            case YELLOW -> Items.YELLOW_WOOL;
-            case LIME -> Items.LIME_WOOL;
-            case PINK -> Items.PINK_WOOL;
-            case GRAY -> Items.GRAY_WOOL;
-            case LIGHT_GRAY -> Items.LIGHT_GRAY_WOOL;
-            case CYAN -> Items.CYAN_WOOL;
-            case PURPLE -> Items.PURPLE_WOOL;
-            case BLUE -> Items.BLUE_WOOL;
-            case BROWN -> Items.BROWN_WOOL;
-            case GREEN -> Items.GREEN_WOOL;
-            case RED -> Items.RED_WOOL;
-            case BLACK -> Items.BLACK_WOOL;
+            case WHITE -> net.minecraft.world.level.block.Blocks.WHITE_WOOL.asItem();
+            case ORANGE -> net.minecraft.world.level.block.Blocks.ORANGE_WOOL.asItem();
+            case MAGENTA -> net.minecraft.world.level.block.Blocks.MAGENTA_WOOL.asItem();
+            case LIGHT_BLUE -> net.minecraft.world.level.block.Blocks.LIGHT_BLUE_WOOL.asItem();
+            case YELLOW -> net.minecraft.world.level.block.Blocks.YELLOW_WOOL.asItem();
+            case LIME -> net.minecraft.world.level.block.Blocks.LIME_WOOL.asItem();
+            case PINK -> net.minecraft.world.level.block.Blocks.PINK_WOOL.asItem();
+            case GRAY -> net.minecraft.world.level.block.Blocks.GRAY_WOOL.asItem();
+            case LIGHT_GRAY -> net.minecraft.world.level.block.Blocks.LIGHT_GRAY_WOOL.asItem();
+            case CYAN -> net.minecraft.world.level.block.Blocks.CYAN_WOOL.asItem();
+            case PURPLE -> net.minecraft.world.level.block.Blocks.PURPLE_WOOL.asItem();
+            case BLUE -> net.minecraft.world.level.block.Blocks.BLUE_WOOL.asItem();
+            case BROWN -> net.minecraft.world.level.block.Blocks.BROWN_WOOL.asItem();
+            case GREEN -> net.minecraft.world.level.block.Blocks.GREEN_WOOL.asItem();
+            case RED -> net.minecraft.world.level.block.Blocks.RED_WOOL.asItem();
+            case BLACK -> net.minecraft.world.level.block.Blocks.BLACK_WOOL.asItem();
         };
     }
 
