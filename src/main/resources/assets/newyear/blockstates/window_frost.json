@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/blue_stained_glass"}}}
+{"variants":{"facing=north":{"model":"minecraft:block/blue_stained_glass"},"facing=east":{"model":"minecraft:block/blue_stained_glass"},"facing=south":{"model":"minecraft:block/blue_stained_glass"},"facing=west":{"model":"minecraft:block/blue_stained_glass"},"facing=up":{"model":"minecraft:block/blue_stained_glass"},"facing=down":{"model":"minecraft:block/blue_stained_glass"}}}
