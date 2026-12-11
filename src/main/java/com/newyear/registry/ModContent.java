@@ -14,6 +14,7 @@ import com.newyear.block.IceLanternBlock;
 import com.newyear.block.ForestSpruceBlock;
 import com.newyear.block.SnowmanBlock;
 import com.newyear.block.SnowGlobeBlock;
+import com.newyear.block.SnowyGrassBlock;
 import com.newyear.block.StockingBlock;
 import com.newyear.block.WindowFrostBlock;
 import com.newyear.item.HotCocoaItem;
@@ -57,7 +58,7 @@ public final class ModContent {
                         state.getValue(CandyCaneLampBlock.LIT) ? 15 : 0)),
                 BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("forest_spruce", 1.0F, ForestSpruceBlock::new, BlockBehaviour.Properties.of().noOcclusion());
-        registerBlock("snowy_grass", 0.2F);
+        registerBlock("snowy_grass", 0.1F, SnowyGrassBlock::new, BlockBehaviour.Properties.of().noOcclusion().noCollision());
         registerBlock("snowman", 0.3F, SnowmanBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("snow_globe", 0.5F, SnowGlobeBlock::new, BlockBehaviour.Properties.of().noOcclusion());
 
