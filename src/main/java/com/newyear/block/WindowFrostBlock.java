@@ -8,13 +8,13 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** A thin, non-colliding frost film attached to the face of glass or a window pane. */
 public final class WindowFrostBlock extends Block {
-    public static final DirectionProperty FACING = BlockStateProperties.FACING;
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.FACING;
 
     private static final VoxelShape NORTH = Block.box(0, 0, 0, 16, 16, 1);
     private static final VoxelShape SOUTH = Block.box(0, 0, 15, 16, 16, 16);
@@ -24,7 +24,7 @@ public final class WindowFrostBlock extends Block {
     private static final VoxelShape UP = Block.box(0, 15, 0, 16, 16, 16);
 
     public WindowFrostBlock(Properties properties) {
-        super(properties.noOcclusion().noCollission().strength(0.1F).sound(SoundType.GLASS));
+        super(properties.noOcclusion().noCollision().strength(0.1F).sound(SoundType.GLASS));
         registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
     }
 
