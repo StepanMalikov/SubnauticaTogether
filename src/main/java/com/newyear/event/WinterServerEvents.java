@@ -4,6 +4,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import com.newyear.config.NewYearConfig;
+import com.newyear.registry.ModContent;
+import com.newyear.block.StockingBlock;
 import com.newyear.weather.WinterWorldTracker;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
@@ -21,6 +23,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
  */
 public final class WinterServerEvents {
     private static final Map<ServerLevel, WeatherCycle> CYCLES = new WeakHashMap<>();
+    private static final Map<ServerLevel, Long> LAST_STOCKING_DAY = new WeakHashMap<>();
     private static final int DRIFT_INTERVAL_TICKS = 240;
     private static final int DRIFT_ATTEMPTS_PER_PLAYER = 3;
 
@@ -71,6 +74,32 @@ public final class WinterServerEvents {
         if (config.enableSnowdrifts && cycle.snowing && now % DRIFT_INTERVAL_TICKS == 0L) {
             for (ServerPlayer player : level.players()) {
                 accumulateSnowNear(level, player, config.maxSnowdriftLayers);
+            }
+        }
+    }
+
+    /**
+     * Fills empty stockings once per in-game day near active players. Scanning is
+     * bounded to the local area and happens only when the day counter advances.
+     */
+    private static void tickStockings(ServerLevel level) {
+        long day = level.getGameTime() / 24_000L;
+        long lastDay = LAST_STOCKING_DAY.getOrDefault(level, -1L);
+        if (day <= lastDay || level.players().isEmpty()) return;
+        LAST_STOCKING_DAY.put(level, day);
+
+        var stockingBlock = ModContent.block("gift_stocking");
+        if (stockingBlock == null) return;
+
+        for (ServerPlayer player : level.players()) {
+            BlockPos center = player.blockPosition();
+            BlockPos min = center.offset(-12, -4, -12);
+            BlockPos max = center.offset(12, 8, 12);
+            for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+                var state = level.getBlockState(pos);
+                if (state.is(stockingBlock) && !state.getValue(StockingBlock.FILLED)) {
+                    level.setBlock(pos, state.setValue(StockingBlock.FILLED, true), 3);
+                }
             }
         }
     }
