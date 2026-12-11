@@ -9,6 +9,7 @@ import com.newyear.block.CandyCaneLampBlock;
 import com.newyear.block.FestiveWreathBlock;
 import com.newyear.block.GiftBoxBlock;
 import com.newyear.block.GarlandBlock;
+import com.newyear.block.IcicleBlock;
 import com.newyear.block.SnowGlobeBlock;
 import com.newyear.block.StockingBlock;
 import com.newyear.item.HotCocoaItem;
@@ -41,7 +42,7 @@ public final class ModContent {
         registerBlock("gift_stocking", 0.4F, StockingBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("ice_lantern", 0.5F);
         registerBlock("window_frost", 0.15F);
-        registerBlock("icicle", 0.2F);
+        registerBlock("icicle", 0.15F, IcicleBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("festive_wreath", 0.4F, FestiveWreathBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("candy_cane_block", 0.6F);
         registerBlock("candy_cane_lamp", 1.0F,
