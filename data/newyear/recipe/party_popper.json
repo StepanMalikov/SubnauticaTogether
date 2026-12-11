@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " P ",
+    "RGR",
+    " S "
+  ],
+  "key": {
+    "P": "minecraft:paper",
+    "R": "minecraft:red_dye",
+    "G": "minecraft:gunpowder",
+    "S": "minecraft:string"
+  },
+  "result": {
+    "id": "newyear:party_popper",
+    "count": 4
+  }
+}
