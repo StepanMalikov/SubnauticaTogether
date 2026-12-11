@@ -20,6 +20,7 @@ import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -138,7 +139,9 @@ public final class WinterServerEvents {
             LivingEntity mob = nearby.get(index);
             if (level.getRandom().nextDouble() <= chance) {
                 mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(hat));
-                mob.setDropChance(EquipmentSlot.HEAD, 0.0F);
+                if (mob instanceof Mob mobEntity) {
+                    mobEntity.setDropChance(EquipmentSlot.HEAD, 0.0F);
+                }
             }
         }
     }
