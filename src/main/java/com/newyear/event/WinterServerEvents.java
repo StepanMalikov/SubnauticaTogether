@@ -6,14 +6,18 @@ import java.util.WeakHashMap;
 import com.newyear.config.NewYearConfig;
 import com.newyear.registry.ModContent;
 import com.newyear.block.StockingBlock;
+import com.newyear.block.WindowFrostBlock;
 import com.newyear.weather.WinterWorldTracker;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.AbstractGlassBlock;
+import net.minecraft.world.level.block.GlassPaneBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -76,6 +80,13 @@ public final class WinterServerEvents {
         if (config.enableSnowdrifts && cycle.snowing && now % DRIFT_INTERVAL_TICKS == 0L) {
             for (ServerPlayer player : level.players()) {
                 accumulateSnowNear(level, player, config.maxSnowdriftLayers);
+            }
+        }
+
+        int frostInterval = Math.max(20, config.windowFrostTickInterval);
+        if (config.naturalWindowFrost && now % frostInterval == 0L && !level.players().isEmpty()) {
+            for (ServerPlayer player : level.players()) {
+                growWindowFrostNear(level, player, config.windowFrostCheckRadius, config.windowFrostAttemptsPerPlayer);
             }
         }
 
@@ -167,6 +178,44 @@ public final class WinterServerEvents {
                     level.setBlock(snowPos, current.setValue(SnowLayerBlock.LAYERS, layers + 1), 3);
                 }
             }
+        }
+    }
+
+    private static void growWindowFrostNear(ServerLevel level, ServerPlayer player, int radius, int attempts) {
+        var frostBlock = ModContent.block("window_frost");
+        if (frostBlock == null) return;
+
+        var random = level.getRandom();
+        int safeRadius = Math.max(2, Math.min(radius, 64));
+        int safeAttempts = Math.max(1, Math.min(attempts, 32));
+
+        for (int attempt = 0; attempt < safeAttempts; attempt++) {
+            int x = player.blockPosition().getX() + random.nextInt(safeRadius * 2 + 1) - safeRadius;
+            int y = player.blockPosition().getY() + random.nextInt(9) - 4;
+            int z = player.blockPosition().getZ() + random.nextInt(safeRadius * 2 + 1) - safeRadius;
+            if (y < level.getMinY() || y >= level.getMaxY()) continue;
+
+            BlockPos glassPos = new BlockPos(x, y, z);
+            var glassState = level.getBlockState(glassPos);
+            if (!(glassState.getBlock() instanceof AbstractGlassBlock)
+                    && !(glassState.getBlock() instanceof GlassPaneBlock)) {
+                continue;
+            }
+
+            if (!WinterWorldTracker.shouldForceSnow(level, glassPos)) continue;
+            if (NewYearConfig.COMMON.windowFrostMeltsNearHeat && isNearHeat(level, glassPos)) {
+                if (level.getBlockState(glassPos).is(frostBlock)) {
+                    level.destroyBlock(glassPos, false);
+                }
+                continue;
+            }
+
+            Direction outward = Direction.values()[random.nextInt(Direction.values().length)];
+            BlockPos frostPos = glassPos.relative(outward);
+            if (!level.isEmptyBlock(frostPos)) continue;
+
+            var frostState = frostBlock.defaultBlockState().setValue(WindowFrostBlock.FACING, outward.getOpposite());
+            level.setBlock(frostPos, frostState, 3);
         }
     }
 
