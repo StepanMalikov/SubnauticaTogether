@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/purple_wool"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        8,
+        3
+      ],
+      "to": [
+        13,
+        10,
+        13
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/purple_wool"
+        },
+        "up": {
+          "texture": "minecraft:block/purple_wool"
+        },
+        "north": {
+          "texture": "minecraft:block/purple_wool"
+        },
+        "south": {
+          "texture": "minecraft:block/purple_wool"
+        },
+        "west": {
+          "texture": "minecraft:block/purple_wool"
+        },
+        "east": {
+          "texture": "minecraft:block/purple_wool"
+        }
+      }
+    }
+  ]
+}
