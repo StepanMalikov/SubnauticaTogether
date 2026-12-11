@@ -54,6 +54,8 @@ public final class WinterServerEvents {
             return;
         }
 
+        tickStockings(level);
+
         NewYearConfig.CommonData config = NewYearConfig.COMMON;
         if (!config.eternalSnowEverywhereExceptDesert) {
             return;
