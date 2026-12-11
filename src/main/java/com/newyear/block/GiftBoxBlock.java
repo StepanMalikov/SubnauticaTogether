@@ -4,6 +4,8 @@ import com.newyear.block.entity.GiftBoxBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -29,6 +31,17 @@ public final class GiftBoxBlock extends BaseEntityBlock {
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new GiftBoxBlockEntity(pos, state);
+    }
+
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof GiftBoxBlockEntity gift) {
+            for (int slot = 0; slot < gift.getContainerSize(); slot++) {
+                var stack = gift.removeItemNoUpdate(slot);
+                if (!stack.isEmpty()) Block.popResource(level, pos, stack);
+            }
+        }
+        return super.playerWillDestroy(level, pos, state, player);
     }
 
     @Override
