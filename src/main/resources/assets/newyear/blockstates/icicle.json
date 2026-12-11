@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/packed_ice"}}}
+{"variants":{"thickness=base":{"model":"minecraft:block/pointed_dripstone_base"},"thickness=middle":{"model":"minecraft:block/pointed_dripstone_middle"},"thickness=frustum":{"model":"minecraft:block/pointed_dripstone_frustum"},"thickness=tip":{"model":"minecraft:block/pointed_dripstone_tip"}}}
