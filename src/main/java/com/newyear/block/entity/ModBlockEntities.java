@@ -14,6 +14,9 @@ public final class ModBlockEntities {
     public static final BlockEntityType<GiftBoxBlockEntity> GIFT_BOX = register(
             "gift_box", GiftBoxBlockEntity::new, ModContent.block("gift_box"));
 
+    public static final BlockEntityType<StockingBlockEntity> STOCKING = register(
+            "stocking", StockingBlockEntity::new, ModContent.block("gift_stocking"));
+
     private ModBlockEntities() {}
 
     private static <T extends BlockEntity> BlockEntityType<T> register(
