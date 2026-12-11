@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    " I ",
+    " I ",
+    " S "
+  ],
+  "key": {
+    "I": "minecraft:ice",
+    "S": "minecraft:snowball"
+  },
+  "result": {
+    "id": "newyear:icicle",
+    "count": 6
+  }
+}
