@@ -8,6 +8,7 @@ import com.newyear.registry.ModContent;
 import com.newyear.registry.ModEntityTypes;
 import com.newyear.entity.SantaSleighEntity;
 import com.newyear.block.StockingBlock;
+import com.newyear.block.IcicleBlock;
 import com.newyear.block.SnowyGrassBlock;
 import com.newyear.block.WindowFrostBlock;
 import com.newyear.weather.WinterWorldTracker;
@@ -387,7 +388,23 @@ public final class WinterServerEvents {
                 continue;
             }
 
-            level.setBlock(target, icicle.defaultBlockState(), 3);
+            level.setBlock(target, icicle.defaultBlockState()
+                    .setValue(IcicleBlock.THICKNESS, IcicleBlock.Thickness.BASE), 3);
+            BlockPos middle = target.below();
+            BlockPos frustum = middle.below();
+            BlockPos tip = frustum.below();
+            if (middle.getY() >= level.getMinY() && level.isEmptyBlock(middle)) {
+                level.setBlock(middle, icicle.defaultBlockState()
+                        .setValue(IcicleBlock.THICKNESS, IcicleBlock.Thickness.MIDDLE), 3);
+            }
+            if (frustum.getY() >= level.getMinY() && level.isEmptyBlock(frustum)) {
+                level.setBlock(frustum, icicle.defaultBlockState()
+                        .setValue(IcicleBlock.THICKNESS, IcicleBlock.Thickness.FRUSTUM), 3);
+            }
+            if (tip.getY() >= level.getMinY() && level.isEmptyBlock(tip)) {
+                level.setBlock(tip, icicle.defaultBlockState()
+                        .setValue(IcicleBlock.THICKNESS, IcicleBlock.Thickness.TIP), 3);
+            }
         }
     }
 
