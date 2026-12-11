@@ -24,9 +24,7 @@ public final class SledHarnessEvents {
             boolean holdingLead = held.is(Items.LEAD);
 
             if (level.isClientSide()) {
-                return holdingLead || sled.hasHarnessedReindeer()
-                        ? InteractionResult.SUCCESS
-                        : InteractionResult.PASS;
+                return InteractionResult.SUCCESS;
             }
 
             if (holdingLead && !sled.hasHarnessedReindeer()) {
@@ -36,7 +34,6 @@ public final class SledHarnessEvents {
                                 reindeer -> reindeer.isAlive()
                                         && !reindeer.isPassenger()
                                         && !reindeer.isVehicle()
-                                        && !reindeer.isTamed()
                         ).stream()
                         .min(Comparator.comparingDouble(sled::distanceToSqr))
                         .orElse(null);
