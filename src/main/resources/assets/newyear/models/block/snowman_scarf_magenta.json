@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/magenta_wool"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        8,
+        3
+      ],
+      "to": [
+        13,
+        10,
+        13
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/magenta_wool"
+        },
+        "up": {
+          "texture": "minecraft:block/magenta_wool"
+        },
+        "north": {
+          "texture": "minecraft:block/magenta_wool"
+        },
+        "south": {
+          "texture": "minecraft:block/magenta_wool"
+        },
+        "west": {
+          "texture": "minecraft:block/magenta_wool"
+        },
+        "east": {
+          "texture": "minecraft:block/magenta_wool"
+        }
+      }
+    }
+  ]
+}
