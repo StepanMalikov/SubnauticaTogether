@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " N ",
+    "GSG",
+    " G "
+  ],
+  "key": {
+    "N": "minecraft:gold_nugget",
+    "G": "minecraft:glass",
+    "S": "minecraft:string"
+  },
+  "result": {
+    "id": "newyear:festive_ornaments",
+    "count": 1
+  }
+}
