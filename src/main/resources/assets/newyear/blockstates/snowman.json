@@ -1,1 +1,177 @@
-{"variants":{"hat=false":{"model":"minecraft:block/snow_block"},"hat=true":{"model":"minecraft:block/carved_pumpkin"}}}
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "newyear:block/snowman_base"
+      }
+    },
+    {
+      "when": {
+        "hat": "true"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_hat"
+      }
+    },
+    {
+      "when": {
+        "nose": "true"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_nose"
+      }
+    },
+    {
+      "when": {
+        "arms": "true"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_arms"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "0"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_white"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "1"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_orange"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "2"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_magenta"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "3"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_light_blue"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "4"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_yellow"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "5"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_lime"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "6"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_pink"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "7"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_gray"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "8"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_light_gray"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "9"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_cyan"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "10"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_purple"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "11"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_blue"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "12"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_brown"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "13"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_green"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "14"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_red"
+      }
+    },
+    {
+      "when": {
+        "scarf": "true",
+        "scarf_color": "15"
+      },
+      "apply": {
+        "model": "newyear:block/snowman_scarf_black"
+      }
+    }
+  ]
+}
