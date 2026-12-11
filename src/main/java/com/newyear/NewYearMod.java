@@ -1,5 +1,8 @@
 package com.newyear;
 
+import com.newyear.command.NewYearCommands;
+import com.newyear.config.NewYearConfig;
+import com.newyear.event.WinterServerEvents;
 import com.newyear.registry.ModContent;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
@@ -11,7 +14,10 @@ public final class NewYearMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        NewYearConfig.load();
         ModContent.initialize();
-        LOGGER.info("Frost & Hearth compatibility port for Minecraft 26.3 initialized.");
+        WinterServerEvents.register();
+        NewYearCommands.register();
+        LOGGER.info("Frost & Hearth for Minecraft 26.3 initialized.");
     }
 }
