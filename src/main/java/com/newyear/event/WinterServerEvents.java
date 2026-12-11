@@ -8,6 +8,7 @@ import com.newyear.registry.ModContent;
 import com.newyear.registry.ModEntityTypes;
 import com.newyear.entity.SantaSleighEntity;
 import com.newyear.block.StockingBlock;
+import com.newyear.block.entity.StockingBlockEntity;
 import com.newyear.block.IcicleBlock;
 import com.newyear.block.SnowyGrassBlock;
 import com.newyear.block.WindowFrostBlock;
@@ -224,7 +225,9 @@ public final class WinterServerEvents {
             BlockPos max = center.offset(12, 8, 12);
             for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
                 var state = level.getBlockState(pos);
-                if (state.is(stockingBlock) && !state.getValue(StockingBlock.FILLED)) {
+                if (state.is(stockingBlock) && !state.getValue(StockingBlock.FILLED)
+                        && level.getBlockEntity(pos) instanceof StockingBlockEntity stocking
+                        && stocking.fillDaily(level)) {
                     level.setBlock(pos, state.setValue(StockingBlock.FILLED, true), 3);
                 }
             }
