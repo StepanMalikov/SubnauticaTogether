@@ -42,6 +42,8 @@ java {
     withSourcesJar()
 }
 
+def archiveName = project.archives_base_name.toString()
+
 jar {
-    from("NOTICE") { rename { "${it}_${project.archives_base_name}" } }
+    from("NOTICE") { rename { "${it}_${archiveName}" } }
 }
