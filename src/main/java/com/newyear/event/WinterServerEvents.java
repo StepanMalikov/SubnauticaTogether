@@ -78,6 +78,14 @@ public final class WinterServerEvents {
                 accumulateSnowNear(level, player, config.maxSnowdriftLayers);
             }
         }
+
+        boolean iciclesAllowed = cycle.snowing || config.naturalIciclesDuringPause;
+        int icicleInterval = Math.max(20, config.icicleTickInterval);
+        if (iciclesAllowed && now % icicleInterval == 0L && !level.players().isEmpty()) {
+            for (ServerPlayer player : level.players()) {
+                growIciclesNear(level, player, config.icicleCheckRadius, config.icicleAttemptsPerPlayer);
+            }
+        }
     }
 
     /**
@@ -159,6 +167,34 @@ public final class WinterServerEvents {
                     level.setBlock(snowPos, current.setValue(SnowLayerBlock.LAYERS, layers + 1), 3);
                 }
             }
+        }
+    }
+
+    private static void growIciclesNear(ServerLevel level, ServerPlayer player, int radius, int attempts) {
+        var icicle = ModContent.block("icicle");
+        if (icicle == null) return;
+
+        var random = level.getRandom();
+        int safeRadius = Math.max(2, Math.min(radius, 64));
+        int safeAttempts = Math.max(1, Math.min(attempts, 32));
+
+        for (int attempt = 0; attempt < safeAttempts; attempt++) {
+            int x = player.blockPosition().getX() + random.nextInt(safeRadius * 2 + 1) - safeRadius;
+            int z = player.blockPosition().getZ() + random.nextInt(safeRadius * 2 + 1) - safeRadius;
+            int y = player.blockPosition().getY() + 2 + random.nextInt(7);
+            if (y < level.getMinY() || y >= level.getMaxY()) continue;
+
+            BlockPos target = new BlockPos(x, y, z);
+            BlockPos ceiling = target.above();
+            if (!WinterWorldTracker.shouldForceSnow(level, target)
+                    || !level.isEmptyBlock(target)
+                    || !level.getBlockState(ceiling).isSolidRender()
+                    || level.getBrightness(LightLayer.BLOCK, target) >= 10
+                    || isNearHeat(level, target)) {
+                continue;
+            }
+
+            level.setBlock(target, icicle.defaultBlockState(), 3);
         }
     }
 
