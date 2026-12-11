@@ -18,6 +18,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
@@ -65,6 +69,11 @@ public final class WinterServerEvents {
 
         tickStockings(level);
         tickSantaFlyby(level);
+        if (level.getGameTime() % 1_200L == 0L && NewYearConfig.COMMON.mobSantaHatChance > 0.0) {
+            for (ServerPlayer player : level.players()) {
+                addSantaHatsNear(level, player, NewYearConfig.COMMON.mobSantaHatChance);
+            }
+        }
 
         NewYearConfig.CommonData config = NewYearConfig.COMMON;
         if (!config.eternalSnowEverywhereExceptDesert) {
@@ -109,6 +118,31 @@ public final class WinterServerEvents {
      * Checks the Overworld clock (not raw server ticks) and occasionally sends a
      * sleigh across the loaded player area during the night.
      */
+    /**
+     * Gives a small number of nearby non-player mobs a Santa hat, but never
+     * replaces their existing head equipment.
+     */
+    private static void addSantaHatsNear(ServerLevel level, ServerPlayer player, double chance) {
+        var hat = ModContent.item("santa_hat");
+        if (hat == null) return;
+
+        var nearby = level.getEntitiesOfClass(
+                LivingEntity.class,
+                player.getBoundingBox().inflate(24.0),
+                entity -> !(entity instanceof Player)
+                        && entity.isAlive()
+                        && entity.getItemBySlot(EquipmentSlot.HEAD).isEmpty()
+        );
+        int checked = Math.min(nearby.size(), 48);
+        for (int index = 0; index < checked; index++) {
+            LivingEntity mob = nearby.get(index);
+            if (level.getRandom().nextDouble() <= chance) {
+                mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(hat));
+                mob.setDropChance(EquipmentSlot.HEAD, 0.0F);
+            }
+        }
+    }
+
     private static void tickSantaFlyby(ServerLevel level) {
         NewYearConfig.CommonData config = NewYearConfig.COMMON;
         if (!config.enableSantaFlyby || level.players().isEmpty()) return;
