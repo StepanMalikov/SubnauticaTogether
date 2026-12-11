@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/carrot"
+  },
+  "elements": [
+    {
+      "from": [
+        7,
+        8,
+        1
+      ],
+      "to": [
+        9,
+        10,
+        6
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/carrot"
+        },
+        "up": {
+          "texture": "minecraft:block/carrot"
+        },
+        "north": {
+          "texture": "minecraft:block/carrot"
+        },
+        "south": {
+          "texture": "minecraft:block/carrot"
+        },
+        "west": {
+          "texture": "minecraft:block/carrot"
+        },
+        "east": {
+          "texture": "minecraft:block/carrot"
+        }
+      }
+    }
+  ]
+}
