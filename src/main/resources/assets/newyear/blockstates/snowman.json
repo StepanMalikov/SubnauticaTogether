@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/snow_block"}}}
+{"variants":{"hat=false":{"model":"minecraft:block/snow_block"},"hat=true":{"model":"minecraft:block/carved_pumpkin"}}}
