@@ -31,7 +31,6 @@ public final class NewYearConfig {
         COMMON = readOrCreate(COMMON_FILE, CommonData.class, CommonData::new);
         CLIENT = readOrCreate(CLIENT_FILE, ClientData.class, ClientData::new);
         COMMON.normalize();
-        CLIENT.normalize();
     }
 
     public static synchronized boolean reloadCommonFromDisk() {
