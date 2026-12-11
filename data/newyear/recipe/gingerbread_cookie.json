@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " W ",
+    "WSW",
+    " C "
+  ],
+  "key": {
+    "W": "minecraft:wheat",
+    "S": "minecraft:sugar",
+    "C": "minecraft:cocoa_beans"
+  },
+  "result": {
+    "id": "newyear:gingerbread_cookie",
+    "count": 4
+  }
+}
