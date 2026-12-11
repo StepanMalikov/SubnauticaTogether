@@ -15,15 +15,19 @@ public final class ParachuteGiftEntity extends ItemEntity {
         setDefaultPickUpDelay();
     }
 
+    private boolean hasSolidGroundBelow() {
+        return level().getBlockState(blockPosition().below()).isSolidRender();
+    }
+
     @Override
     public void tick() {
         super.tick();
         age++;
-        if (!isOnGround()) {
+        if (!hasSolidGroundBelow()) {
             var velocity = getDeltaMovement();
             setDeltaMovement(velocity.x * 0.985, Math.max(-0.065, velocity.y), velocity.z * 0.985);
         }
-        if (level() instanceof ServerLevel serverLevel && age % 4 == 0 && !isOnGround()) {
+        if (level() instanceof ServerLevel serverLevel && age % 4 == 0 && !hasSolidGroundBelow()) {
             serverLevel.sendParticles(ParticleTypes.SNOWFLAKE,
                     getX(), getY() + 0.15, getZ(),
                     2, 0.12, 0.08, 0.12, 0.008);
