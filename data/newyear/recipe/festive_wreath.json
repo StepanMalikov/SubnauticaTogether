@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    " L ",
+    "LRL",
+    " L "
+  ],
+  "key": {
+    "L": "minecraft:spruce_leaves",
+    "R": "minecraft:red_wool"
+  },
+  "result": {
+    "id": "newyear:festive_wreath",
+    "count": 2
+  }
+}
