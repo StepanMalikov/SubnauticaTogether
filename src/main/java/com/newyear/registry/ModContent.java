@@ -42,7 +42,7 @@ public final class ModContent {
         registerBlock("gift_box", 0.7F, GiftBoxBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("gift_stocking", 0.4F, StockingBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("ice_lantern", 0.5F);
-        registerBlock("window_frost", 0.1F, WindowFrostBlock::new, BlockBehaviour.Properties.of().noOcclusion().noCollission());
+        registerBlock("window_frost", 0.1F, WindowFrostBlock::new, BlockBehaviour.Properties.of().noOcclusion().noCollision());
         registerBlock("icicle", 0.15F, IcicleBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("festive_wreath", 0.4F, FestiveWreathBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("candy_cane_block", 0.6F);
