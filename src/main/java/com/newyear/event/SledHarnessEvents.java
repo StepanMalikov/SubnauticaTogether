@@ -9,6 +9,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 
 /** Shift-right-click a sled with a lead to harness a nearby reindeer. */
 public final class SledHarnessEvents {
@@ -51,7 +52,7 @@ public final class SledHarnessEvents {
                 if (released != null) {
                     ItemStack lead = new ItemStack(Items.LEAD);
                     if (!player.getInventory().add(lead)) {
-                        player.drop(lead, false);
+                        Block.popResource(level, player.blockPosition(), lead);
                     }
                 }
                 return InteractionResult.SUCCESS;
