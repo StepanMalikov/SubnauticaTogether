@@ -5,14 +5,20 @@ import java.util.WeakHashMap;
 
 import com.newyear.config.NewYearConfig;
 import com.newyear.registry.ModContent;
+import com.newyear.registry.ModEntityTypes;
+import com.newyear.entity.SantaSleighEntity;
 import com.newyear.block.StockingBlock;
 import com.newyear.block.WindowFrostBlock;
 import com.newyear.weather.WinterWorldTracker;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.clock.WorldClocks;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
@@ -26,6 +32,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class WinterServerEvents {
     private static final Map<ServerLevel, WeatherCycle> CYCLES = new WeakHashMap<>();
     private static final Map<ServerLevel, Long> LAST_STOCKING_DAY = new WeakHashMap<>();
+    private static final Map<ServerLevel, Long> NEXT_SANTA_DAY = new WeakHashMap<>();
     private static final int DRIFT_INTERVAL_TICKS = 240;
     private static final int DRIFT_ATTEMPTS_PER_PLAYER = 3;
 
@@ -57,6 +64,7 @@ public final class WinterServerEvents {
         }
 
         tickStockings(level);
+        tickSantaFlyby(level);
 
         NewYearConfig.CommonData config = NewYearConfig.COMMON;
         if (!config.eternalSnowEverywhereExceptDesert) {
@@ -95,6 +103,66 @@ public final class WinterServerEvents {
                 growIciclesNear(level, player, config.icicleCheckRadius, config.icicleAttemptsPerPlayer);
             }
         }
+    }
+
+    /**
+     * Checks the Overworld clock (not raw server ticks) and occasionally sends a
+     * sleigh across the loaded player area during the night.
+     */
+    private static void tickSantaFlyby(ServerLevel level) {
+        NewYearConfig.CommonData config = NewYearConfig.COMMON;
+        if (!config.enableSantaFlyby || level.players().isEmpty()) return;
+
+        long clockTicks = level.clockManager()
+                .getInstance(level.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK)
+                        .getOrThrow(WorldClocks.OVERWORLD))
+                .totalTicks();
+        long day = clockTicks / 24_000L;
+        long timeOfDay = Math.floorMod(clockTicks, 24_000L);
+        if (timeOfDay < 13_000L || timeOfDay > 23_000L) return;
+
+        long nextDay = NEXT_SANTA_DAY.computeIfAbsent(level, ignored ->
+                day + randomNightInterval(level, config.santaFlybyMinNights, config.santaFlybyMaxNights));
+        if (day < nextDay) return;
+
+        if (level.getRandom().nextDouble() <= config.santaFlybyNightChance) {
+            spawnSantaSleigh(level, config);
+            NEXT_SANTA_DAY.put(level,
+                    day + randomNightInterval(level, config.santaFlybyMinNights, config.santaFlybyMaxNights));
+        } else {
+            // A missed chance is retried on the next night, not every tick this night.
+            NEXT_SANTA_DAY.put(level, day + 1L);
+        }
+    }
+
+    private static int randomNightInterval(ServerLevel level, int min, int max) {
+        int lower = Math.max(1, min);
+        int upper = Math.max(lower, max);
+        return lower + level.getRandom().nextInt(upper - lower + 1);
+    }
+
+    private static void spawnSantaSleigh(ServerLevel level, NewYearConfig.CommonData config) {
+        ServerPlayer player = level.players().get(level.getRandom().nextInt(level.players().size()));
+        BlockPos ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, player.blockPosition());
+        int y = Math.min(level.getMaxY() - 8, ground.getY() + config.santaFlybyAltitudeAboveGround);
+        int direction = level.getRandom().nextBoolean() ? 1 : -1;
+        double startX = player.getX() - direction * 84.0;
+        double startZ = player.getZ() + (level.getRandom().nextDouble() - 0.5) * 22.0;
+        BlockPos spawnPos = BlockPos.containing(startX, y, startZ);
+
+        int minGifts = Math.max(0, config.santaMinGiftDrops);
+        int maxGifts = Math.max(minGifts, config.santaMaxGiftDrops);
+        int gifts = minGifts + (maxGifts > minGifts
+                ? level.getRandom().nextInt(maxGifts - minGifts + 1) : 0);
+        SantaSleighEntity sleigh = ModEntityTypes.SANTA_SLEIGH.spawn(
+                level, null, spawnPos, EntitySpawnReason.EVENT, true, false
+        );
+        if (sleigh == null) return;
+
+        sleigh.setYRot(direction > 0 ? 90.0F : -90.0F);
+        sleigh.beginFlyby(new Vec3(direction * 0.35, 0.0, 0.0), 480, config.santaEnableGiftDrops ? gifts : 0);
+        level.playSound(null, spawnPos, net.minecraft.sounds.SoundEvents.BELL_BLOCK,
+                net.minecraft.sounds.SoundSource.AMBIENT, (float) config.santaHohohoVolume, 0.75F);
     }
 
     /**
