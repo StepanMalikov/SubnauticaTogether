@@ -2,6 +2,7 @@ package com.newyear.registry;
 
 import com.newyear.NewYearMod;
 import com.newyear.entity.ReindeerEntity;
+import com.newyear.entity.SledEntity;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -25,6 +26,19 @@ public final class ModEntityTypes {
                     .sized(1.3965F, 1.6F)
                     .clientTrackingRange(10)
                     .build(REINDEER_KEY)
+    );
+
+    public static final ResourceKey<EntityType<?>> SLED_KEY =
+            ResourceKey.create(Registries.ENTITY_TYPE,
+                    Identifier.fromNamespaceAndPath(NewYearMod.MOD_ID, "sled"));
+
+    public static final EntityType<SledEntity> SLED = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            SLED_KEY,
+            EntityType.Builder.of(SledEntity::new, MobCategory.MISC)
+                    .sized(1.375F, 0.5625F)
+                    .clientTrackingRange(10)
+                    .build(SLED_KEY)
     );
 
     private ModEntityTypes() {}
