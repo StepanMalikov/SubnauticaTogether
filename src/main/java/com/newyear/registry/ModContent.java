@@ -10,6 +10,9 @@ import com.newyear.block.FestiveWreathBlock;
 import com.newyear.block.GiftBoxBlock;
 import com.newyear.block.GarlandBlock;
 import com.newyear.block.IcicleBlock;
+import com.newyear.block.IceLanternBlock;
+import com.newyear.block.ForestSpruceBlock;
+import com.newyear.block.SnowmanBlock;
 import com.newyear.block.SnowGlobeBlock;
 import com.newyear.block.StockingBlock;
 import com.newyear.block.WindowFrostBlock;
@@ -43,7 +46,7 @@ public final class ModContent {
         registerBlock("garland", 0.25F, GarlandBlock::new, BlockBehaviour.Properties.of().noOcclusion().sound(SoundType.WOOL));
         registerBlock("gift_box", 0.7F, GiftBoxBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("gift_stocking", 0.4F, StockingBlock::new, BlockBehaviour.Properties.of().noOcclusion());
-        registerBlock("ice_lantern", 0.5F);
+        registerBlock("ice_lantern", 0.5F, properties -> new IceLanternBlock(properties.lightLevel(state -> state.getValue(IceLanternBlock.LIT) ? 12 : 0)), BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("window_frost", 0.1F, WindowFrostBlock::new, BlockBehaviour.Properties.of().noOcclusion().noCollision());
         registerBlock("icicle", 0.15F, IcicleBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("festive_wreath", 0.4F, FestiveWreathBlock::new, BlockBehaviour.Properties.of().noOcclusion());
@@ -52,9 +55,9 @@ public final class ModContent {
                 properties -> new CandyCaneLampBlock(properties.lightLevel(state ->
                         state.getValue(CandyCaneLampBlock.LIT) ? 15 : 0)),
                 BlockBehaviour.Properties.of().noOcclusion());
-        registerBlock("forest_spruce", 1.0F);
+        registerBlock("forest_spruce", 1.0F, ForestSpruceBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("snowy_grass", 0.2F);
-        registerBlock("snowman", 0.3F);
+        registerBlock("snowman", 0.3F, SnowmanBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("snow_globe", 0.5F, SnowGlobeBlock::new, BlockBehaviour.Properties.of().noOcclusion());
 
         registerFoodItem("candy_cane", 16, 2, 0.25F);
