@@ -8,6 +8,8 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.level.ServerLevel;
 
 /** Administrative controls for diagnosing and operating the winter systems. */
@@ -20,7 +22,7 @@ public final class NewYearCommands {
 
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("newyear")
-                .requires(source -> source.hasPermission(2))
+                .requires(source -> source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.byId(2))))
                 .then(Commands.literal("status").executes(context -> showStatus(context.getSource())))
                 .then(Commands.literal("weather")
                         .then(Commands.literal("snow").executes(context -> setWeather(context.getSource(), true)))
