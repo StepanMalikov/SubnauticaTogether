@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/orange_wool"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        8,
+        3
+      ],
+      "to": [
+        13,
+        10,
+        13
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/orange_wool"
+        },
+        "up": {
+          "texture": "minecraft:block/orange_wool"
+        },
+        "north": {
+          "texture": "minecraft:block/orange_wool"
+        },
+        "south": {
+          "texture": "minecraft:block/orange_wool"
+        },
+        "west": {
+          "texture": "minecraft:block/orange_wool"
+        },
+        "east": {
+          "texture": "minecraft:block/orange_wool"
+        }
+      }
+    }
+  ]
+}
