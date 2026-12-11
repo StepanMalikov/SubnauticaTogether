@@ -41,7 +41,7 @@ public final class ClientSetup implements ClientModInitializer {
                 breathCooldown = 38 + level.getRandom().nextInt(24);
             }
 
-            long timeOfDay = Math.floorMod(level.getDayTime(), 24_000L);
+            long timeOfDay = Math.floorMod(level.getDefaultClockTime(), 24_000L);
             boolean night = timeOfDay >= 13_000L && timeOfDay < 23_000L;
             if (NewYearConfig.CLIENT.enableGroundMist && winter && outdoors && activeSnow
                     && night && mistCooldown-- <= 0) {
