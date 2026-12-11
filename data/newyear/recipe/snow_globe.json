@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "GGG",
+    "GSG",
+    "WNW"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "S": "minecraft:snowball",
+    "W": "minecraft:spruce_planks",
+    "N": "minecraft:gold_nugget"
+  },
+  "result": {
+    "id": "newyear:snow_globe",
+    "count": 1
+  }
+}
