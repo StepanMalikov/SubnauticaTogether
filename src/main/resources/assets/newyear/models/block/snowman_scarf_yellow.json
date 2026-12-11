@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/yellow_wool"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        8,
+        3
+      ],
+      "to": [
+        13,
+        10,
+        13
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/yellow_wool"
+        },
+        "up": {
+          "texture": "minecraft:block/yellow_wool"
+        },
+        "north": {
+          "texture": "minecraft:block/yellow_wool"
+        },
+        "south": {
+          "texture": "minecraft:block/yellow_wool"
+        },
+        "west": {
+          "texture": "minecraft:block/yellow_wool"
+        },
+        "east": {
+          "texture": "minecraft:block/yellow_wool"
+        }
+      }
+    }
+  ]
+}
