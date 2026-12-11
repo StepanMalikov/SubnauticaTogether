@@ -186,8 +186,14 @@ public final class WinterServerEvents {
         BlockPos ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, player.blockPosition());
         int y = Math.min(level.getMaxY() - 8, ground.getY() + config.santaFlybyAltitudeAboveGround);
         int direction = level.getRandom().nextBoolean() ? 1 : -1;
-        double startX = player.getX() - direction * 84.0;
+        double startX = player.getX() - direction * 92.0;
+        double endX = player.getX() + direction * 92.0;
         double startZ = player.getZ() + (level.getRandom().nextDouble() - 0.5) * 22.0;
+        double endZ = player.getZ() + (level.getRandom().nextDouble() - 0.5) * 22.0;
+        Vec3 routeStart = new Vec3(startX, y, startZ);
+        Vec3 controlOne = new Vec3(player.getX() - direction * 34.0, y + 14.0, startZ + (endZ - startZ) * 0.25);
+        Vec3 controlTwo = new Vec3(player.getX() + direction * 34.0, y + 14.0, startZ + (endZ - startZ) * 0.75);
+        Vec3 routeEnd = new Vec3(endX, y, endZ);
         BlockPos spawnPos = BlockPos.containing(startX, y, startZ);
 
         int minGifts = Math.max(0, config.santaMinGiftDrops);
@@ -200,7 +206,7 @@ public final class WinterServerEvents {
         if (sleigh == null) return;
 
         sleigh.setYRot(direction > 0 ? 90.0F : -90.0F);
-        sleigh.beginFlyby(new Vec3(direction * 0.35, 0.0, 0.0), 480, config.santaEnableGiftDrops ? gifts : 0);
+        sleigh.beginBezierFlyby(routeStart, controlOne, controlTwo, routeEnd, 520, config.santaEnableGiftDrops ? gifts : 0);
         level.playSound(null, spawnPos, net.minecraft.sounds.SoundEvents.BELL_BLOCK,
                 net.minecraft.sounds.SoundSource.AMBIENT, (float) config.santaHohohoVolume, 0.75F);
     }
