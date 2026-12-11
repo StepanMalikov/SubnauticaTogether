@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/red_wool"}}}
+{"variants":{"filled=false":{"model":"minecraft:block/red_wool"},"filled=true":{"model":"minecraft:block/red_concrete"}}}
