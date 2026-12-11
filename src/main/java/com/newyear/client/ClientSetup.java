@@ -1,0 +1,93 @@
+package com.newyear.client;
+
+import com.newyear.config.NewYearConfig;
+import com.newyear.weather.WinterWorldTracker;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+
+/** Lightweight client-only winter ambience. Gameplay/world changes remain server-authoritative. */
+public final class ClientSetup implements ClientModInitializer {
+    private static int breathCooldown;
+    private static int mistCooldown;
+    private static double lastX;
+    private static double lastZ;
+    private static double footstepDistance;
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level == null || client.player == null) {
+                breathCooldown = 0;
+                mistCooldown = 0;
+                footstepDistance = 0;
+                return;
+            }
+
+            Player player = client.player;
+            Level level = client.level;
+            BlockPos feet = player.blockPosition();
+            boolean winter = WinterWorldTracker.isWinterAtmosphereAt(level, feet);
+            boolean outdoors = level.canSeeSky(feet.above());
+            boolean cold = winter && level.getBiome(feet).value().getBaseTemperature() < 0.8F;
+            boolean activeSnow = level.isRaining();
+
+            if (NewYearConfig.CLIENT.enableBreathVapor && cold && outdoors && breathCooldown-- <= 0) {
+                spawnBreath(level, player);
+                breathCooldown = 38 + level.random.nextInt(24);
+            }
+
+            if (NewYearConfig.CLIENT.enableGroundMist && winter && outdoors && activeSnow
+                    && level.isNight() && mistCooldown-- <= 0) {
+                level.addParticle(ParticleTypes.CLOUD,
+                        player.getX() + (level.random.nextDouble() - 0.5) * 3.0,
+                        player.getY() + 0.15,
+                        player.getZ() + (level.random.nextDouble() - 0.5) * 3.0,
+                        0.0, 0.005, 0.0);
+                mistCooldown = 12;
+            }
+
+            if (NewYearConfig.CLIENT.enableFootprints && cold && player.onGround()) {
+                tickFootsteps(level, player);
+            }
+        });
+    }
+
+    private static void spawnBreath(Level level, Player player) {
+        var look = player.getLookAngle();
+        double x = player.getX() + look.x * 0.28;
+        double y = player.getY() + player.getEyeHeight() * 0.82;
+        double z = player.getZ() + look.z * 0.28;
+        level.addParticle(ParticleTypes.CLOUD, x, y, z,
+                look.x * 0.012, 0.008, look.z * 0.012);
+    }
+
+    private static void tickFootsteps(Level level, Player player) {
+        double x = player.getX();
+        double z = player.getZ();
+        double dx = x - lastX;
+        double dz = z - lastZ;
+        lastX = x;
+        lastZ = z;
+
+        double speed = Math.sqrt(dx * dx + dz * dz);
+        if (speed < 0.001 || speed > 0.8) return;
+        footstepDistance += speed;
+        if (footstepDistance < 0.72) return;
+        footstepDistance = 0;
+
+        BlockPos below = player.blockPosition().below();
+        var floor = level.getBlockState(below);
+        if (floor.is(Blocks.SNOW) || floor.is(Blocks.SNOW_BLOCK) || floor.is(Blocks.POWDER_SNOW)) {
+            level.addParticle(ParticleTypes.SNOWFLAKE,
+                    x + (level.random.nextDouble() - 0.5) * 0.18,
+                    player.getY() + 0.035,
+                    z + (level.random.nextDouble() - 0.5) * 0.18,
+                    0.0, 0.015, 0.0);
+        }
+    }
+}
