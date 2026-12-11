@@ -3,6 +3,7 @@ package com.newyear.registry;
 import com.newyear.NewYearMod;
 import com.newyear.entity.ReindeerEntity;
 import com.newyear.entity.SledEntity;
+import com.newyear.entity.SantaSleighEntity;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -39,6 +40,19 @@ public final class ModEntityTypes {
                     .sized(1.375F, 0.5625F)
                     .clientTrackingRange(10)
                     .build(SLED_KEY)
+    );
+
+    public static final ResourceKey<EntityType<?>> SANTA_SLEIGH_KEY =
+            ResourceKey.create(Registries.ENTITY_TYPE,
+                    Identifier.fromNamespaceAndPath(NewYearMod.MOD_ID, "santa_sleigh"));
+
+    public static final EntityType<SantaSleighEntity> SANTA_SLEIGH = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            SANTA_SLEIGH_KEY,
+            EntityType.Builder.of(SantaSleighEntity::new, MobCategory.MISC)
+                    .sized(1.6F, 0.9F)
+                    .clientTrackingRange(12)
+                    .build(SANTA_SLEIGH_KEY)
     );
 
     private ModEntityTypes() {}
