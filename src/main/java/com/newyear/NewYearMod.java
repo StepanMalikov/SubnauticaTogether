@@ -5,6 +5,7 @@ import com.newyear.block.entity.ModBlockEntities;
 import com.newyear.menu.ModMenuTypes;
 import com.newyear.config.NewYearConfig;
 import com.newyear.event.WinterServerEvents;
+import com.newyear.event.SledHarnessEvents;
 import com.newyear.registry.ModContent;
 import com.newyear.registry.ModEntityTypes;
 import net.fabricmc.api.ModInitializer;
@@ -23,6 +24,7 @@ public final class NewYearMod implements ModInitializer {
         ModBlockEntities.initialize();
         ModMenuTypes.initialize();
         WinterServerEvents.register();
+        SledHarnessEvents.register();
         NewYearCommands.register();
         LOGGER.info("Frost & Hearth for Minecraft 26.3 initialized.");
     }
