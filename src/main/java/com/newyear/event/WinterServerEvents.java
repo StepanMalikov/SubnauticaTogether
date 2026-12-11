@@ -96,7 +96,7 @@ public final class WinterServerEvents {
             return;
         }
         if (snowing) {
-            level.setWeatherParameters(0, 24_000, true, false);
+            level.getServer().setWeatherParameters(0, 24_000, true, false);
         } else {
             level.setWeatherParameters(24_000, 0, false, false);
         }
@@ -108,7 +108,7 @@ public final class WinterServerEvents {
         for (int attempt = 0; attempt < DRIFT_ATTEMPTS_PER_PLAYER; attempt++) {
             int x = player.blockPosition().getX() + random.nextInt(radius * 2 + 1) - radius;
             int z = player.blockPosition().getZ() + random.nextInt(radius * 2 + 1) - radius;
-            BlockPos column = new BlockPos(x, level.getMaxBuildHeight() - 1, z);
+            BlockPos column = new BlockPos(x, level.getMaxY() - 1, z);
             BlockPos ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
             BlockPos snowPos = ground.above();
 
@@ -120,7 +120,7 @@ public final class WinterServerEvents {
             }
 
             var current = level.getBlockState(snowPos);
-            if (current.isAir() && level.getBlockState(ground).isSolidRender(level, ground)) {
+            if (current.isAir() && level.getBlockState(ground).isSolidRender()) {
                 level.setBlock(snowPos, Blocks.SNOW.defaultBlockState(), 3);
             } else if (current.is(Blocks.SNOW)) {
                 int layers = current.getValue(SnowLayerBlock.LAYERS);
