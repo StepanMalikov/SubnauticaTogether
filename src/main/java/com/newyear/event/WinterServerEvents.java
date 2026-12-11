@@ -103,8 +103,9 @@ public final class WinterServerEvents {
      */
     private static void tickStockings(ServerLevel level) {
         long day = level.getGameTime() / 24_000L;
+        int intervalDays = Math.max(1, NewYearConfig.COMMON.stockingLootIntervalDays);
         long lastDay = LAST_STOCKING_DAY.getOrDefault(level, -1L);
-        if (day <= lastDay || level.players().isEmpty()) return;
+        if (day <= lastDay || day % intervalDays != 0L || level.players().isEmpty()) return;
         LAST_STOCKING_DAY.put(level, day);
 
         var stockingBlock = ModContent.block("gift_stocking");
@@ -168,7 +169,8 @@ public final class WinterServerEvents {
             }
 
             var current = level.getBlockState(snowPos);
-            if (current.isAir() && level.getBlockState(ground).isSolidRender()) {
+            if ((current.isAir() || (NewYearConfig.COMMON.snowCoversGrass && isSnowCoverablePlant(current)))
+                    && level.getBlockState(ground).isSolidRender()) {
                 level.setBlock(snowPos, Blocks.SNOW.defaultBlockState(), 3);
             } else if (current.is(Blocks.SNOW)) {
                 int layers = current.getValue(SnowLayerBlock.LAYERS);
@@ -177,6 +179,19 @@ public final class WinterServerEvents {
                 }
             }
         }
+    }
+
+    private static boolean isSnowCoverablePlant(net.minecraft.world.level.block.state.BlockState state) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (id == null || !id.getNamespace().equals("minecraft")) return false;
+        return switch (id.getPath()) {
+            case "short_grass", "tall_grass", "fern", "large_fern", "dead_bush",
+                 "dandelion", "poppy", "blue_orchid", "allium", "azure_bluet",
+                 "cornflower", "lily_of_the_valley", "oxeye_daisy", "wither_rose",
+                 "pink_tulip", "red_tulip", "orange_tulip", "white_tulip",
+                 "lilac", "rose_bush", "peony", "sunflower" -> true;
+            default -> false;
+        };
     }
 
     private static boolean isGlassOrPane(net.minecraft.world.level.block.state.BlockState state) {
@@ -208,16 +223,22 @@ public final class WinterServerEvents {
             if (!isGlassOrPane(glassState)) continue;
 
             if (!WinterWorldTracker.shouldForceSnow(level, glassPos)) continue;
-            if (NewYearConfig.COMMON.windowFrostMeltsNearHeat && isNearHeat(level, glassPos)) {
-                if (level.getBlockState(glassPos).is(frostBlock)) {
-                    level.destroyBlock(glassPos, false);
+
+            if (NewYearConfig.COMMON.windowFrostMeltsNearHeat) {
+                boolean nearHeat = isNearHeat(level, glassPos);
+                for (Direction face : Direction.values()) {
+                    BlockPos existingFrost = glassPos.relative(face);
+                    if (level.getBlockState(existingFrost).is(frostBlock) && (nearHeat || isNearHeat(level, existingFrost))) {
+                        level.destroyBlock(existingFrost, false);
+                    }
                 }
-                continue;
+                if (nearHeat) continue;
             }
 
             Direction outward = Direction.values()[random.nextInt(Direction.values().length)];
             BlockPos frostPos = glassPos.relative(outward);
             if (!level.isEmptyBlock(frostPos)) continue;
+            if (NewYearConfig.COMMON.windowFrostMeltsNearHeat && isNearHeat(level, frostPos)) continue;
 
             var frostState = frostBlock.defaultBlockState().setValue(WindowFrostBlock.FACING, outward.getOpposite());
             level.setBlock(frostPos, frostState, 3);
