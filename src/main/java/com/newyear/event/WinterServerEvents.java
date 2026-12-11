@@ -8,6 +8,7 @@ import com.newyear.registry.ModContent;
 import com.newyear.registry.ModEntityTypes;
 import com.newyear.entity.SantaSleighEntity;
 import com.newyear.block.StockingBlock;
+import com.newyear.block.SnowyGrassBlock;
 import com.newyear.block.WindowFrostBlock;
 import com.newyear.weather.WinterWorldTracker;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -274,8 +275,20 @@ public final class WinterServerEvents {
             }
 
             var current = level.getBlockState(snowPos);
-            if ((current.isAir() || (NewYearConfig.COMMON.snowCoversGrass && isSnowCoverablePlant(current)))
-                    && level.getBlockState(ground).isSolidRender()) {
+            if (NewYearConfig.COMMON.snowCoversGrass && isSnowCoverablePlant(current)) {
+                var floraBlock = ModContent.block("snowy_grass");
+                if (floraBlock != null && level.getBlockState(ground).isSolidRender()) {
+                    SnowyGrassBlock.FloraType flora = SnowyGrassBlock.floraFor(current);
+                    level.setBlock(snowPos, floraBlock.defaultBlockState()
+                            .setValue(SnowyGrassBlock.FLORA, flora)
+                            .setValue(SnowyGrassBlock.LAYERS, 1), 3);
+                }
+            } else if (current.is(ModContent.block("snowy_grass"))) {
+                int layers = current.getValue(SnowyGrassBlock.LAYERS);
+                if (layers < maxLayers) {
+                    level.setBlock(snowPos, current.setValue(SnowyGrassBlock.LAYERS, layers + 1), 3);
+                }
+            } else if (current.isAir() && level.getBlockState(ground).isSolidRender()) {
                 level.setBlock(snowPos, Blocks.SNOW.defaultBlockState(), 3);
             } else if (current.is(Blocks.SNOW)) {
                 int layers = current.getValue(SnowLayerBlock.LAYERS);
