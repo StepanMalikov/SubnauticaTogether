@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/lantern"}}}
+{"variants":{"lit=false":{"model":"minecraft:block/redstone_lamp"},"lit=true":{"model":"minecraft:block/sea_lantern"}}}
