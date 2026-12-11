@@ -1,8 +1,11 @@
 package com.newyear.entity;
 
 import com.newyear.registry.ModContent;
+import com.newyear.config.NewYearConfig;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.boat.Boat;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -53,6 +56,14 @@ public final class SledEntity extends Boat {
                 unharnessReindeer();
             } else {
                 updateHarnessedReindeer();
+                long timeOfDay = Math.floorMod(level().getDefaultClockTime(), 24_000L);
+                if (NewYearConfig.CLIENT.enableNightSleighBells
+                        && timeOfDay >= 13_000L && timeOfDay < 23_000L
+                        && level().getGameTime() % 100L == 0L
+                        && getDeltaMovement().horizontalDistanceSqr() > 0.0025) {
+                    level().playSound(null, blockPosition(), SoundEvents.BELL_BLOCK,
+                            SoundSource.NEUTRAL, 0.45F, 0.9F + level().getRandom().nextFloat() * 0.3F);
+                }
             }
         }
     }
