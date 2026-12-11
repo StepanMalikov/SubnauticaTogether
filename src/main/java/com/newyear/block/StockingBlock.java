@@ -33,7 +33,6 @@ public final class StockingBlock extends Block {
                                                 Player player, BlockHitResult hit) {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (!state.getValue(FILLED)) {
-            player.displayClientMessage(net.minecraft.network.chat.Component.literal("The stocking is empty."), true);
             return InteractionResult.CONSUME;
         }
 
