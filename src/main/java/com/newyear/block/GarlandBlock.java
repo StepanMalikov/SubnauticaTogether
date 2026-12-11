@@ -77,7 +77,7 @@ public final class GarlandBlock extends Block {
     }
 
     @Override
-    protected BlockState getStateForPlacement(BlockPlaceContext context) {
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
         Direction face = context.getClickedFace();
         BlockState state = defaultBlockState()
                 .setValue(POWERED, context.getLevel().hasNeighborSignal(context.getClickedPos()));
