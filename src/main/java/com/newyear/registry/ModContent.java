@@ -29,6 +29,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -63,7 +64,7 @@ public final class ModContent {
         registerFoodItem("candy_cane", 16, 2, 0.25F);
         registerItem("hot_cocoa", 16, HotCocoaItem::new);
         registerFoodItem("gingerbread_cookie", 16, 5, 0.6F);
-        registerItem("santa_hat", 1);
+        registerItem("santa_hat", 1, properties -> new Item(properties.equippable(EquipmentSlot.HEAD)));
         registerItem("festive_ornaments", 16);
         registerItem("tree_star", 16);
         registerItem("sparkler", 16, SparklerItem::new);
