@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "SSS",
+    "TGT"
+  ],
+  "key": {
+    "S": "minecraft:string",
+    "T": "minecraft:glowstone_dust",
+    "G": "minecraft:glass"
+  },
+  "result": {
+    "id": "newyear:garland",
+    "count": 4
+  }
+}
