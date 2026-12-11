@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/white_wool"}}}
+{"variants":{"mode=0":{"model":"minecraft:block/white_wool"},"mode=1":{"model":"minecraft:block/glowstone"},"mode=2":{"model":"minecraft:block/sea_lantern"}}}
