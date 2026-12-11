@@ -33,13 +33,4 @@ public final class CandyCaneLampBlock extends Block {
         return InteractionResult.SUCCESS;
     }
 
-    @Override
-    protected void neighborChanged(BlockState state, Level level, BlockPos pos,
-                                   Block sourceBlock, BlockPos sourcePos, boolean movedByPiston) {
-        if (level.isClientSide()) return;
-        boolean powered = level.hasNeighborSignal(pos);
-        if (state.getValue(LIT) != powered) {
-            level.setBlock(pos, state.setValue(LIT, powered), 3);
-        }
-    }
 }
