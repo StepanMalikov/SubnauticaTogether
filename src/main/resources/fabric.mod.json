@@ -4,10 +4,19 @@
   "version": "${version}",
   "name": "Frost & Hearth",
   "description": "A cozy winter and holiday atmosphere mod with snowfall, festive decor, gifts, reindeer and winter sleds.",
-  "authors": ["StasGOt"],
+  "authors": [
+    "StasGOt"
+  ],
   "license": "All Rights Reserved",
   "environment": "*",
-  "entrypoints": { "main": ["com.newyear.NewYearMod"] },
+  "entrypoints": {
+    "main": [
+      "com.newyear.NewYearMod"
+    ],
+    "client": [
+      "com.newyear.client.ClientSetup"
+    ]
+  },
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~26.3",
