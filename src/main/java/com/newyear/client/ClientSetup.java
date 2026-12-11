@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.Blocks;
 public final class ClientSetup implements ClientModInitializer {
     private static int breathCooldown;
     private static int mistCooldown;
+    private static int snowCooldown;
     private static double lastX;
     private static double lastZ;
     private static double footstepDistance;
@@ -38,6 +39,7 @@ public final class ClientSetup implements ClientModInitializer {
             if (client.level == null || client.player == null) {
                 breathCooldown = 0;
                 mistCooldown = 0;
+                snowCooldown = 0;
                 footstepDistance = 0;
                 return;
             }
@@ -49,6 +51,11 @@ public final class ClientSetup implements ClientModInitializer {
             boolean outdoors = level.canSeeSky(feet.above());
             boolean cold = winter && level.getBiome(feet).value().getBaseTemperature() < 0.8F;
             boolean activeSnow = level.isRaining();
+
+            if (winter && outdoors && activeSnow && snowCooldown-- <= 0) {
+                spawnSnowfall(level, player);
+                snowCooldown = 1;
+            }
 
             if (NewYearConfig.CLIENT.enableBreathVapor && cold && outdoors && breathCooldown-- <= 0) {
                 spawnBreath(level, player);
@@ -71,6 +78,18 @@ public final class ClientSetup implements ClientModInitializer {
                 tickFootsteps(level, player);
             }
         });
+    }
+
+    private static void spawnSnowfall(Level level, Player player) {
+        for (int i = 0; i < 3; i++) {
+            double x = player.getX() + (level.getRandom().nextDouble() - 0.5) * 14.0;
+            double y = player.getY() + 5.0 + level.getRandom().nextDouble() * 7.0;
+            double z = player.getZ() + (level.getRandom().nextDouble() - 0.5) * 14.0;
+            level.addParticle(ParticleTypes.SNOWFLAKE, x, y, z,
+                    (level.getRandom().nextDouble() - 0.5) * 0.015,
+                    -0.025 - level.getRandom().nextDouble() * 0.025,
+                    (level.getRandom().nextDouble() - 0.5) * 0.015);
+        }
     }
 
     private static void spawnBreath(Level level, Player player) {
