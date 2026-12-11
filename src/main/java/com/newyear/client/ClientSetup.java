@@ -38,15 +38,17 @@ public final class ClientSetup implements ClientModInitializer {
 
             if (NewYearConfig.CLIENT.enableBreathVapor && cold && outdoors && breathCooldown-- <= 0) {
                 spawnBreath(level, player);
-                breathCooldown = 38 + level.random.nextInt(24);
+                breathCooldown = 38 + level.getRandom().nextInt(24);
             }
 
+            long timeOfDay = Math.floorMod(level.getDayTime(), 24_000L);
+            boolean night = timeOfDay >= 13_000L && timeOfDay < 23_000L;
             if (NewYearConfig.CLIENT.enableGroundMist && winter && outdoors && activeSnow
-                    && level.isNight() && mistCooldown-- <= 0) {
+                    && night && mistCooldown-- <= 0) {
                 level.addParticle(ParticleTypes.CLOUD,
-                        player.getX() + (level.random.nextDouble() - 0.5) * 3.0,
+                        player.getX() + (level.getRandom().nextDouble() - 0.5) * 3.0,
                         player.getY() + 0.15,
-                        player.getZ() + (level.random.nextDouble() - 0.5) * 3.0,
+                        player.getZ() + (level.getRandom().nextDouble() - 0.5) * 3.0,
                         0.0, 0.005, 0.0);
                 mistCooldown = 12;
             }
@@ -84,9 +86,9 @@ public final class ClientSetup implements ClientModInitializer {
         var floor = level.getBlockState(below);
         if (floor.is(Blocks.SNOW) || floor.is(Blocks.SNOW_BLOCK) || floor.is(Blocks.POWDER_SNOW)) {
             level.addParticle(ParticleTypes.SNOWFLAKE,
-                    x + (level.random.nextDouble() - 0.5) * 0.18,
+                    x + (level.getRandom().nextDouble() - 0.5) * 0.18,
                     player.getY() + 0.035,
-                    z + (level.random.nextDouble() - 0.5) * 0.18,
+                    z + (level.getRandom().nextDouble() - 0.5) * 0.18,
                     0.0, 0.015, 0.0);
         }
     }
