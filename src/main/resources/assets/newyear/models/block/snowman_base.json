@@ -1,0 +1,104 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/snow_block"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        0,
+        3
+      ],
+      "to": [
+        13,
+        9,
+        13
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/snow"
+        },
+        "up": {
+          "texture": "minecraft:block/snow"
+        },
+        "north": {
+          "texture": "minecraft:block/snow"
+        },
+        "south": {
+          "texture": "minecraft:block/snow"
+        },
+        "west": {
+          "texture": "minecraft:block/snow"
+        },
+        "east": {
+          "texture": "minecraft:block/snow"
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        8,
+        4
+      ],
+      "to": [
+        12,
+        14,
+        12
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/snow"
+        },
+        "up": {
+          "texture": "minecraft:block/snow"
+        },
+        "north": {
+          "texture": "minecraft:block/snow"
+        },
+        "south": {
+          "texture": "minecraft:block/snow"
+        },
+        "west": {
+          "texture": "minecraft:block/snow"
+        },
+        "east": {
+          "texture": "minecraft:block/snow"
+        }
+      }
+    },
+    {
+      "from": [
+        5,
+        13,
+        5
+      ],
+      "to": [
+        11,
+        18,
+        11
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/snow"
+        },
+        "up": {
+          "texture": "minecraft:block/snow"
+        },
+        "north": {
+          "texture": "minecraft:block/snow"
+        },
+        "south": {
+          "texture": "minecraft:block/snow"
+        },
+        "west": {
+          "texture": "minecraft:block/snow"
+        },
+        "east": {
+          "texture": "minecraft:block/snow"
+        }
+      }
+    }
+  ]
+}
