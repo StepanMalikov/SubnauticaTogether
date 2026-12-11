@@ -4,6 +4,7 @@ import com.newyear.command.NewYearCommands;
 import com.newyear.config.NewYearConfig;
 import com.newyear.event.WinterServerEvents;
 import com.newyear.registry.ModContent;
+import com.newyear.registry.ModEntityTypes;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +16,7 @@ public final class NewYearMod implements ModInitializer {
     @Override
     public void onInitialize() {
         NewYearConfig.load();
+        ModEntityTypes.initialize();
         ModContent.initialize();
         WinterServerEvents.register();
         NewYearCommands.register();
