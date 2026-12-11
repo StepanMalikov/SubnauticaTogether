@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "  G",
+    " P ",
+    "S  "
+  ],
+  "key": {
+    "G": "minecraft:glowstone_dust",
+    "P": "minecraft:gunpowder",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "newyear:sparkler",
+    "count": 4
+  }
+}
