@@ -32,6 +32,8 @@ public final class ClientSetup implements ClientModInitializer {
         MenuScreens.register(ModMenuTypes.GIFT_BOX, GiftBoxScreen::new);
         EntityRenderers.register(ModEntityTypes.SLED,
                 context -> new BoatRenderer(context, ModelLayers.OAK_BOAT));
+        EntityRenderers.register(ModEntityTypes.SANTA_SLEIGH,
+                context -> new BoatRenderer(context, ModelLayers.OAK_BOAT));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null || client.player == null) {
                 breathCooldown = 0;
