@@ -1,1 +1,76 @@
-{"variants":{"ornaments=0,star=false":{"model":"minecraft:block/spruce_leaves"},"ornaments=1,star=false":{"model":"minecraft:block/azalea_leaves"},"ornaments=2,star=false":{"model":"minecraft:block/flowering_azalea_leaves"},"ornaments=3,star=false":{"model":"minecraft:block/mangrove_leaves"},"ornaments=0,star=true":{"model":"minecraft:block/spruce_leaves"},"ornaments=1,star=true":{"model":"minecraft:block/azalea_leaves"},"ornaments=2,star=true":{"model":"minecraft:block/flowering_azalea_leaves"},"ornaments=3,star=true":{"model":"minecraft:block/mangrove_leaves"}}}
+{
+  "variants": {
+    "part=base,ornaments=0,star=false": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=base,ornaments=0,star=true": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=base,ornaments=1,star=false": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=base,ornaments=1,star=true": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=base,ornaments=2,star=false": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=base,ornaments=2,star=true": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=base,ornaments=3,star=false": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=base,ornaments=3,star=true": {
+      "model": "minecraft:block/spruce_log"
+    },
+    "part=middle,ornaments=0,star=false": {
+      "model": "minecraft:block/spruce_leaves"
+    },
+    "part=middle,ornaments=0,star=true": {
+      "model": "minecraft:block/spruce_leaves"
+    },
+    "part=middle,ornaments=1,star=false": {
+      "model": "minecraft:block/azalea_leaves"
+    },
+    "part=middle,ornaments=1,star=true": {
+      "model": "minecraft:block/azalea_leaves"
+    },
+    "part=middle,ornaments=2,star=false": {
+      "model": "minecraft:block/flowering_azalea_leaves"
+    },
+    "part=middle,ornaments=2,star=true": {
+      "model": "minecraft:block/flowering_azalea_leaves"
+    },
+    "part=middle,ornaments=3,star=false": {
+      "model": "minecraft:block/mangrove_leaves"
+    },
+    "part=middle,ornaments=3,star=true": {
+      "model": "minecraft:block/mangrove_leaves"
+    },
+    "part=top,ornaments=0,star=false": {
+      "model": "minecraft:block/glowstone"
+    },
+    "part=top,ornaments=0,star=true": {
+      "model": "minecraft:block/glowstone"
+    },
+    "part=top,ornaments=1,star=false": {
+      "model": "minecraft:block/glowstone"
+    },
+    "part=top,ornaments=1,star=true": {
+      "model": "minecraft:block/glowstone"
+    },
+    "part=top,ornaments=2,star=false": {
+      "model": "minecraft:block/glowstone"
+    },
+    "part=top,ornaments=2,star=true": {
+      "model": "minecraft:block/glowstone"
+    },
+    "part=top,ornaments=3,star=false": {
+      "model": "minecraft:block/glowstone"
+    },
+    "part=top,ornaments=3,star=true": {
+      "model": "minecraft:block/glowstone"
+    }
+  }
+}
