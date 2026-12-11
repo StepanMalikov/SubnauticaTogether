@@ -7,8 +7,10 @@ import java.util.function.Function;
 import com.newyear.NewYearMod;
 import com.newyear.block.CandyCaneLampBlock;
 import com.newyear.block.FestiveWreathBlock;
+import com.newyear.block.GiftBoxBlock;
 import com.newyear.block.GarlandBlock;
 import com.newyear.block.SnowGlobeBlock;
+import com.newyear.block.StockingBlock;
 import com.newyear.item.HotCocoaItem;
 import com.newyear.item.PartyPopperItem;
 import com.newyear.item.SparklerItem;
@@ -35,8 +37,8 @@ public final class ModContent {
 
     public static void initialize() {
         registerBlock("garland", 0.25F, GarlandBlock::new, BlockBehaviour.Properties.of().noOcclusion().sound(SoundType.WOOL));
-        registerBlock("gift_box", 0.7F);
-        registerBlock("gift_stocking", 0.4F);
+        registerBlock("gift_box", 0.7F, GiftBoxBlock::new, BlockBehaviour.Properties.of().noOcclusion());
+        registerBlock("gift_stocking", 0.4F, StockingBlock::new, BlockBehaviour.Properties.of().noOcclusion());
         registerBlock("ice_lantern", 0.5F);
         registerBlock("window_frost", 0.15F);
         registerBlock("icicle", 0.2F);
@@ -82,6 +84,9 @@ public final class ModContent {
                     }
                 }));
     }
+
+    public static Block block(String path) { return BLOCKS.get(path); }
+    public static Item item(String path) { return ITEMS.get(path); }
 
     private static Block registerBlock(String path, float strength) {
         return registerBlock(path, strength, Block::new, BlockBehaviour.Properties.of());
