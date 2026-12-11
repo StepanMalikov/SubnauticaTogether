@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/stripped_birch_wood"}}}
+{"variants":{"open=false":{"model":"minecraft:block/red_shulker_box"},"open=true":{"model":"minecraft:block/yellow_shulker_box"}}}
