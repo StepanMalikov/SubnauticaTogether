@@ -1,1 +1,1 @@
-{"variants":{"":{"model":"minecraft:block/sea_lantern"}}}
+{"variants":{"lit=false":{"model":"minecraft:block/blue_ice"},"lit=true":{"model":"minecraft:block/sea_lantern"}}}
