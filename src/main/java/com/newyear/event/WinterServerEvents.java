@@ -98,7 +98,7 @@ public final class WinterServerEvents {
         if (snowing) {
             level.getServer().setWeatherParameters(0, 24_000, true, false);
         } else {
-            level.setWeatherParameters(24_000, 0, false, false);
+            level.getServer().setWeatherParameters(24_000, 0, false, false);
         }
     }
 
@@ -112,7 +112,7 @@ public final class WinterServerEvents {
             BlockPos ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
             BlockPos snowPos = ground.above();
 
-            if (snowPos.getY() >= level.getMaxBuildHeight()
+            if (snowPos.getY() >= level.getMaxY()
                     || !WinterWorldTracker.shouldForceSnow(level, snowPos)
                     || level.getBrightness(LightLayer.BLOCK, snowPos) >= 10
                     || isNearHeat(level, snowPos)) {
