@@ -3,6 +3,8 @@ package com.newyear.client;
 import com.newyear.config.NewYearConfig;
 import com.newyear.weather.WinterWorldTracker;
 import com.newyear.registry.ModEntityTypes;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.entity.BoatRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.client.renderer.entity.HorseRenderer;
 import net.fabricmc.api.ClientModInitializer;
@@ -24,6 +26,8 @@ public final class ClientSetup implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         EntityRenderers.register(ModEntityTypes.REINDEER, HorseRenderer::new);
+        EntityRenderers.register(ModEntityTypes.SLED,
+                context -> new BoatRenderer(context, ModelLayers.OAK_BOAT));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null || client.player == null) {
                 breathCooldown = 0;
