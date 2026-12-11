@@ -17,6 +17,7 @@ import com.newyear.item.HotCocoaItem;
 import com.newyear.item.PartyPopperItem;
 import com.newyear.item.ReindeerSummonItem;
 import com.newyear.item.SparklerItem;
+import com.newyear.item.SledItem;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -64,7 +65,7 @@ public final class ModContent {
         registerItem("tree_star", 16);
         registerItem("sparkler", 16, SparklerItem::new);
         registerItem("party_popper", 16, PartyPopperItem::new);
-        registerItem("sled", 1);
+        registerItem("sled", 1, SledItem::new);
         registerItem("reindeer_spawn_egg", 16, ReindeerSummonItem::new);
         registerItem("music_disc_shchedryk", 1);
 
