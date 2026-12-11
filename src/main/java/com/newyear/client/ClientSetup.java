@@ -2,6 +2,9 @@ package com.newyear.client;
 
 import com.newyear.config.NewYearConfig;
 import com.newyear.weather.WinterWorldTracker;
+import com.newyear.registry.ModEntityTypes;
+import net.minecraft.client.renderer.entity.EntityRenderers;
+import net.minecraft.client.renderer.entity.HorseRenderer;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.core.BlockPos;
@@ -20,6 +23,7 @@ public final class ClientSetup implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        EntityRenderers.register(ModEntityTypes.REINDEER, HorseRenderer::new);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null || client.player == null) {
                 breathCooldown = 0;
