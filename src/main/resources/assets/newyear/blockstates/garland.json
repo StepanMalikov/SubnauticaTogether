@@ -1,1 +1,1 @@
-{"variants":{"mode=0":{"model":"minecraft:block/white_wool"},"mode=1":{"model":"minecraft:block/glowstone"},"mode=2":{"model":"minecraft:block/sea_lantern"}}}
+{"multipart":[{"when":{"mode":"warm"},"apply":{"model":"minecraft:block/white_carpet"}},{"when":{"mode":"colorful"},"apply":{"model":"minecraft:block/red_carpet"}},{"when":{"mode":"blinking"},"apply":{"model":"minecraft:block/sea_lantern"}}]}
