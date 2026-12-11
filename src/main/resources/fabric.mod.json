@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "newyear",
+  "version": "${version}",
+  "name": "Frost & Hearth",
+  "description": "A cozy winter and holiday atmosphere mod with snowfall, festive decor, gifts, reindeer and winter sleds.",
+  "authors": ["StasGOt"],
+  "license": "All Rights Reserved",
+  "environment": "*",
+  "entrypoints": { "main": ["com.newyear.NewYearMod"] },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
