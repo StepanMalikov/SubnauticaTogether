@@ -16,8 +16,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.AbstractGlassBlock;
-import net.minecraft.world.level.block.GlassPaneBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -181,6 +179,16 @@ public final class WinterServerEvents {
         }
     }
 
+    private static boolean isGlassOrPane(net.minecraft.world.level.block.state.BlockState state) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (id == null) return false;
+        String path = id.getPath();
+        return path.equals("glass")
+                || path.equals("glass_pane")
+                || path.endsWith("_stained_glass")
+                || path.endsWith("_stained_glass_pane");
+    }
+
     private static void growWindowFrostNear(ServerLevel level, ServerPlayer player, int radius, int attempts) {
         var frostBlock = ModContent.block("window_frost");
         if (frostBlock == null) return;
@@ -197,10 +205,7 @@ public final class WinterServerEvents {
 
             BlockPos glassPos = new BlockPos(x, y, z);
             var glassState = level.getBlockState(glassPos);
-            if (!(glassState.getBlock() instanceof AbstractGlassBlock)
-                    && !(glassState.getBlock() instanceof GlassPaneBlock)) {
-                continue;
-            }
+            if (!isGlassOrPane(glassState)) continue;
 
             if (!WinterWorldTracker.shouldForceSnow(level, glassPos)) continue;
             if (NewYearConfig.COMMON.windowFrostMeltsNearHeat && isNearHeat(level, glassPos)) {
