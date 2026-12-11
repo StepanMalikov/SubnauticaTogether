@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "R R",
+    "PPP",
+    "I I"
+  ],
+  "key": {
+    "R": "minecraft:red_wool",
+    "P": "#minecraft:planks",
+    "I": "minecraft:iron_ingot"
+  },
+  "result": {
+    "id": "newyear:sled",
+    "count": 1
+  }
+}
