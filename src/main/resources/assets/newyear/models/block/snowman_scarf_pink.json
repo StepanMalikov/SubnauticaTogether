@@ -1,0 +1,40 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/pink_wool"
+  },
+  "elements": [
+    {
+      "from": [
+        3,
+        8,
+        3
+      ],
+      "to": [
+        13,
+        10,
+        13
+      ],
+      "faces": {
+        "down": {
+          "texture": "minecraft:block/pink_wool"
+        },
+        "up": {
+          "texture": "minecraft:block/pink_wool"
+        },
+        "north": {
+          "texture": "minecraft:block/pink_wool"
+        },
+        "south": {
+          "texture": "minecraft:block/pink_wool"
+        },
+        "west": {
+          "texture": "minecraft:block/pink_wool"
+        },
+        "east": {
+          "texture": "minecraft:block/pink_wool"
+        }
+      }
+    }
+  ]
+}
