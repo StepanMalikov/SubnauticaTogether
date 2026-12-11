@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "III",
+    "ICI",
+    "III"
+  ],
+  "key": {
+    "I": "minecraft:ice",
+    "C": "#minecraft:candles"
+  },
+  "result": {
+    "id": "newyear:ice_lantern",
+    "count": 2
+  }
+}
